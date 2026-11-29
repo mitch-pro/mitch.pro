@@ -8,6 +8,9 @@ The connection check calls the existing private `mitch-mail-rs` service. It show
 which sender credentials are configured; it does not prove SMTP delivery. The
 newsletter sender waits for the service's SMTP acceptance response. Acceptance does not
 guarantee inbox delivery. Timeouts are uncertain; check the inbox before retrying.
+mitch-mail-rs refuses any recipient containing "porn" (case-insensitive) for
+every sender, so these addresses get no mail from the site at all, including
+verification codes and newsletters.
 Verification previews never create a valid security code or change an account.
 The Send email link opens the dedicated newsletter editor at `/staff-dashboard/email/`.
 
