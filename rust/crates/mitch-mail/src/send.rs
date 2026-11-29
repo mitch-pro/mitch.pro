@@ -438,8 +438,8 @@ mod tests {
     #[test]
     fn blocks_recipients_containing_porn() {
         assert!(is_blocked_recipient("porn@example.com"));
-        assert!(is_blocked_recipient("xXPoRnXx123@gmail.com"));
-        assert!(is_blocked_recipient("user@freeporn.example"));
+        assert!(is_blocked_recipient("xXPoRnXx123@example.com"));
+        assert!(is_blocked_recipient("user@freeporn.example.com"));
         assert!(!is_blocked_recipient("user@example.com"));
         assert!(!is_blocked_recipient("Mitch Pro <mitch@example.com>"));
 
