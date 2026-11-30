@@ -1,9 +1,11 @@
 (function () {
   'use strict';
   // Never render inside an iframe (proxy pages, embeds) — except the stealth
-  // launcher (/ab/ and the homepage "Private window" toggle), which opens an
-  // about:blank window containing a single full-page iframe of this site. That
-  // iframe is the whole visible window, so the companion belongs in it.
+  // launcher (/ab/ and the homepage "Private window" toggle), which opens a
+  // single full-page iframe of this site inside a blank window: either an
+  // about:blank popup or a Document Picture-in-Picture window (both start as an
+  // about:blank document with one iframe). That iframe is the whole visible
+  // window, so the companion belongs in it.
   if (window.top !== window.self && !isStealthLauncherFrame()) return;
 
   function isStealthLauncherFrame() {

@@ -296,13 +296,9 @@
       }
     }
 
-    function openBlank(target) {
-      if (!target) return alert("Enter a URL first!");
-      const href = safeTarget(target);
-      if (!href) return alert("Enter a valid web address.");
-      const w = window.open("", "_blank", "width=1000,height=700");
-      if (!w) return alert("Popup blocked! Allow popups for this site.");
-      const doc = w.document;
+    // Fills a blank document (an about:blank popup, or a Document PiP window)
+    // with a single full-page iframe of the target.
+    function fillLauncherDoc(doc, href) {
       doc.title = 'New Tab';
       const icon = doc.createElement('link');
       icon.rel = 'icon';
@@ -319,12 +315,39 @@
       doc.body.appendChild(frame);
     }
 
+    function openBlank(target) {
+      if (!target) return alert("Enter a URL first!");
+      const href = safeTarget(target);
+      if (!href) return alert("Enter a valid web address.");
+      const w = window.open("", "_blank", "width=1000,height=700");
+      if (!w) return alert("Popup blocked! Allow popups for this site.");
+      fillLauncherDoc(w.document, href);
+    }
+
+    // Preferred single-target launch: a Document Picture-in-Picture window — a
+    // separate always-on-top window, requested inside the click gesture. Only
+    // one PiP window can exist at a time, so the multi-URL batch below stays on
+    // about:blank. Falls back to about:blank when the API is missing or refused.
+    function openPip(target) {
+      if (!target) return alert("Enter a URL first!");
+      const href = safeTarget(target);
+      if (!href) return alert("Enter a valid web address.");
+      if (!('documentPictureInPicture' in window)) return openBlank(target);
+      let req;
+      try {
+        req = window.documentPictureInPicture.requestWindow({ width: 1000, height: 700 });
+      } catch (e) {
+        return openBlank(target);
+      }
+      req.then(pip => fillLauncherDoc(pip.document, href)).catch(() => openBlank(target));
+    }
+
     document.getElementById('openBtn').onclick = () => {
-      openBlank(document.getElementById('url').value.trim());
+      openPip(document.getElementById('url').value.trim());
     };
 
     document.getElementById('url').onkeydown = (e) => {
-      if (e.key === 'Enter') openBlank(document.getElementById('url').value.trim());
+      if (e.key === 'Enter') openPip(document.getElementById('url').value.trim());
     };
 
     if (url1) {
