@@ -404,7 +404,39 @@ function showPopup(src) {
 // Same launch method as /ab/: a blank window written with a full-page iframe.
 // Keep the closing tags escaped; the server's HTML transform rewrites literal
 // body/html end tags inside scripts.
-function openAboutBlank(target) {
+// Builds the sandboxed srcdoc wrapper inside an already-open blank document.
+// `doc` is the about:blank window's document; `abs` is the absolute target URL.
+// The wrapper is a sandboxed <iframe srcdoc="…"> whose inline HTML holds the
+// real full-page <iframe src=target>. `allow-same-origin` is kept so the inner
+// mitch.pro frame keeps the site's origin, cookies and session (the sandbox is
+// inherited by the inner frame, so dropping it would sign the user out). The
+// target URL is HTML-escaped before going into srcdoc; the DOM escapes it again
+// when the string is assigned to the srcdoc property.
+var STEALTH_SANDBOX = 'allow-same-origin allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock allow-orientation-lock allow-presentation';
+var STEALTH_ALLOW = 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media';
+function fillStealthDoc(doc, abs) {
+  doc.title = 'New Tab';
+  var icon = doc.createElement('link');
+  icon.rel = 'icon';
+  icon.type = 'image/svg';
+  icon.href = 'https://www.google.com/chrome/static/images/chrome-logo_112px.svg';
+  doc.head.appendChild(icon);
+  var style = doc.createElement('style');
+  style.textContent = 'html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000}iframe{border:0;width:100%;height:100%;display:block}';
+  doc.head.appendChild(style);
+  var safe = abs.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  var frame = doc.createElement('iframe');
+  frame.setAttribute('sandbox', STEALTH_SANDBOX);
+  frame.setAttribute('allow', STEALTH_ALLOW);
+  frame.allowFullscreen = true;
+  frame.srcdoc = '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000}iframe{border:0;width:100%;height:100%;display:block}</style><iframe src="' + safe + '" allowfullscreen allow="' + STEALTH_ALLOW + '"></iframe>';
+  doc.body.appendChild(frame);
+}
+
+// Stealth launch: open a blank window titled "New Tab" and load the target in a
+// sandboxed srcdoc frame inside it. Falls back to navigating in place when the
+// window is popup-blocked.
+function openStealth(target) {
   if (!target) return;
   var abs;
   try { abs = new URL(String(target).trim(), location.href).href; } catch (e) { abs = String(target).trim(); }
@@ -413,57 +445,7 @@ function openAboutBlank(target) {
     window.location.href = abs;
     return;
   }
-  var safe = abs.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  var html = '<!doctype html>\n<html>\n<head>\n  <title>New Tab<\/title>\n  <link rel="icon" type="image/svg" href="https://www.google.com/chrome/static/images/chrome-logo_112px.svg">\n  <meta charset="utf-8">\n  <style>\n    html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000}\n    iframe{border:0;width:100%;height:100%;display:block}\n  <\/style>\n<\/head>\n<body><iframe src="' + safe + '" allowfullscreen allow="fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media"><\/iframe><\/body>\n<\/html>';
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-}
-
-// Preferred stealth launch: a Document Picture-in-Picture window — a separate,
-// always-on-top OS window holding a single full-page iframe of the target, the
-// same shape as the about:blank launcher but floating free of the tab strip.
-// Must be requested inside a user gesture (every caller here is a click), so
-// requestWindow() is called synchronously. Falls back to the about:blank
-// window when the API is missing (Firefox, Safari, older Chrome) or the
-// request is refused (no activation, or an existing PiP window).
-function openPipWindow(target) {
-  if (!target) return;
-  var abs;
-  try { abs = new URL(String(target).trim(), location.href).href; } catch (e) { abs = String(target).trim(); }
-  if (!('documentPictureInPicture' in window)) { openAboutBlank(abs); return; }
-  var req;
-  try {
-    req = window.documentPictureInPicture.requestWindow({ width: 1000, height: 700 });
-  } catch (e) {
-    openAboutBlank(abs);
-    return;
-  }
-  req.then(function (pip) {
-    var doc = pip.document;
-    doc.title = 'New Tab';
-    var icon = doc.createElement('link');
-    icon.rel = 'icon';
-    icon.type = 'image/svg';
-    icon.href = 'https://www.google.com/chrome/static/images/chrome-logo_112px.svg';
-    doc.head.appendChild(icon);
-    var style = doc.createElement('style');
-    style.textContent = 'html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#000}iframe{border:0;width:100%;height:100%;display:block}';
-    doc.head.appendChild(style);
-    var frame = doc.createElement('iframe');
-    frame.allowFullscreen = true;
-    frame.setAttribute('allow', 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media');
-    frame.src = abs;
-    doc.body.appendChild(frame);
-  }).catch(function () {
-    openAboutBlank(abs);
-  });
-}
-
-// The stealth launch entry point. Prefers a Document PiP window and falls back
-// to the about:blank window inside openPipWindow.
-function openStealth(target) {
-  openPipWindow(target);
+  fillStealthDoc(w.document, abs);
 }
 
 // With the toggle on, every link on the page opens in the stealth launcher,

@@ -16,33 +16,40 @@ There are two entry points:
 
 ## How a target is opened
 
-`openStealth()` → `openPipWindow()` prefers a **Document Picture-in-Picture**
-window and falls back to an **about:blank popup**:
+`openStealth()` (homepage) and `openBlank()` (`/ab/`) open a blank window with
+`window.open('', '_blank', …)`, then fill it via `fillStealthDoc` /
+`fillLauncherDoc`: title "New Tab", Chrome favicon, and a **sandboxed `srcdoc`
+wrapper frame**. If the window is popup-blocked, the homepage falls back to
+navigating in place.
 
-1. **Document PiP** (`documentPictureInPicture.requestWindow({ width, height })`).
-   A separate, always-on-top OS window, floating free of the tab strip. The API
-   exists only on recent desktop Chrome/Edge and must be requested inside a user
-   gesture, so `requestWindow()` is always called synchronously from a click.
-   Only one PiP window can exist at a time.
-2. **about:blank popup** (`window.open('', '_blank', …)`). Used when the PiP API
-   is missing (Firefox, Safari, older Chrome), when the request throws or is
-   rejected (no user activation, or a PiP window is already open), and for the
-   `/ab/` multi-URL batch, which needs several windows at once and so cannot use
-   single-window PiP.
+The wrapper is a `<iframe sandbox="…" srcdoc="…">` whose inline HTML holds the
+real full-page `<iframe src="<target>">`. So the target loads two frames below
+the window:
 
-Both paths fill the blank document the same way (`fillLauncherDoc` in `/ab/`; the
-inline builders in `index.html`): title "New Tab", Chrome favicon, a black
-full-bleed `<iframe>` pointing at the absolute target URL. The iframe is built so
-the URL is never spliced into an HTML string.
+```
+about:blank window
+└─ <iframe sandbox srcdoc>      ← wrapper
+   └─ <iframe src=target>       ← the real page
+```
+
+The target URL is HTML-escaped (`&`→`&amp;`, `"`→`&quot;`) before it goes into
+the `srcdoc` string, so it is never spliced in unescaped.
+
+`sandbox` keeps **`allow-same-origin`** (plus `allow-scripts allow-forms
+allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads
+allow-pointer-lock allow-orientation-lock allow-presentation`). `allow-same-origin`
+is required: sandbox flags are inherited by the inner frame, so dropping it would
+force the inner mitch.pro frame into an opaque origin and sign the user out
+(no cookies, no storage). With it, a same-origin target keeps its session.
 
 ## Companion widget
 
 `companion-widget.js` normally refuses to render inside an iframe, but makes an
 exception for the launcher: when `window.top` is an `about:blank` document whose
-body holds exactly one iframe, the iframe *is* the whole visible window, so the
-companion renders in it. A Document PiP window's document is also `about:blank`
-with a single iframe, so the same check covers both wrapper types with no extra
-code.
+body holds exactly one iframe, that window is the launcher, so the companion
+renders. Because the real page now sits one or two frames below the top, the
+check climbs to `window.top` rather than requiring a direct child; a real
+cross-origin embed throws on `top.document` access and is excluded.
 
 ## Scope of the disguise
 
