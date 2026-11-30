@@ -302,6 +302,19 @@ function renderHomeLinks() {
     container.appendChild(makeSiteLink('url', link.href, link.label));
   });
   window.cachedEntries = HOME_LINKS.map(function(l) { return { type: 'url', href: l.href, label: l.label }; });
+  // Jellyfin only for accounts the owner granted it (docs/jellyfin.md):
+  // the status endpoint answers 200 only for them.
+  fetch('/api/jellyfin/status', { credentials: 'same-origin' }).then(function(r) {
+    // hrefs may already be rewritten to aliases, so compare real paths.
+    var byPath = function(p) {
+      return Array.prototype.filter.call(container.querySelectorAll('a[href]'), function(a) { return realHref(a.getAttribute('href')) === p; })[0];
+    };
+    if (!r.ok || byPath('/jellyfin/')) return;
+    var link = makeSiteLink('url', '/jellyfin/', 'Jellyfin');
+    var music = byPath('/music/');
+    container.insertBefore(link, music ? music.nextSibling : null);
+    window.cachedEntries.push({ type: 'url', href: '/jellyfin/', label: 'Jellyfin' });
+  }).catch(function() {});
 }
 
 function openMembersRail(event) {

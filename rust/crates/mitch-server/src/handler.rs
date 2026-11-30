@@ -1322,6 +1322,16 @@ async fn handle_resolved(
                 return resp;
             }
         }
+        // Jellyfin client API (signed-in only; see docs/jellyfin.md).
+        if path.starts_with("/api/jellyfin/") {
+            if let Some(resp) = crate::routes::jellyfin::handle(
+                &state, &method, &path, headers, body_bytes, &search,
+            )
+            .await
+            {
+                return resp;
+            }
+        }
         // Beta tester hub API.
         if let Some(resp) =
             crate::routes::tester::handle(&state, &method, &path, headers, body_bytes).await
@@ -1680,6 +1690,14 @@ async fn handle_resolved(
                 }
             }
         }
+    }
+
+    // The Jellyfin client is only for accounts the owner granted access
+    // (docs/jellyfin.md); for everyone else it doesn't exist.
+    if (path == "/jellyfin" || path.starts_with("/jellyfin/"))
+        && !crate::routes::jellyfin::viewer_has_access(&state, headers)
+    {
+        return crate::errors::err_resp(404, None, None);
     }
 
     // Outside accounts a moderator hasn't approved don't get the chat client

@@ -44,6 +44,7 @@ pub mod email_theme;
 pub mod feedback;
 pub mod friends;
 pub mod invites;
+pub mod jellyfin;
 pub mod jstime;
 pub mod jsval;
 pub mod keyring;

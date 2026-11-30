@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Jellyfin — mitch.pro</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/jellyfin/jellyfin.css?v=1">
+  <script src="/app-shell.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.20/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous" referrerpolicy="no-referrer" defer></script>
+  <script src="/jellyfin/jellyfin.js?v=1" defer></script>
+</head>
+<body class="app-shell jf-page">
+  <main class="app-main jf-main">
+    <header class="page-head jf-head">
+      <div>
+        <h1>Jellyfin</h1>
+        <p class="page-sub" id="jf-sub"></p>
+      </div>
+      <button type="button" class="btn-ghost" id="jf-signout" hidden>Sign out</button>
+    </header>
+
+    <p class="jf-status" id="jf-status" role="status"></p>
+
+    <section class="panel jf-signin" id="jf-signin" hidden>
+      <h2>Sign in</h2>
+      <p class="panel-desc">Use your Jellyfin username and password. Your password is encrypted in this browser for the server, used once to sign in, and not stored.</p>
+      <form id="jf-signin-form" autocomplete="on">
+        <div class="field">
+          <label for="jf-user">Username</label>
+          <input id="jf-user" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="256">
+        </div>
+        <div class="field">
+          <label for="jf-pass">Password</label>
+          <input id="jf-pass" name="password" type="password" autocomplete="current-password" maxlength="1024">
+        </div>
+        <p class="jf-error" id="jf-signin-error" role="alert" hidden></p>
+        <button type="submit" class="btn-primary" id="jf-signin-btn">Sign in</button>
+      </form>
+    </section>
+
+    <section class="jf-app" id="jf-app" hidden>
+      <div class="jf-bar">
+        <nav class="jf-tabs" aria-label="Jellyfin">
+          <a href="#home" class="tab-btn" data-tab="home">Home</a>
+          <a href="#libraries" class="tab-btn" data-tab="libraries">Libraries</a>
+          <a href="#history" class="tab-btn" data-tab="history">History</a>
+        </nav>
+        <form class="jf-search" id="jf-search" role="search">
+          <input id="jf-q" type="search" maxlength="100" placeholder="Search" aria-label="Search movies and shows" autocomplete="off">
+        </form>
+      </div>
+      <div id="jf-view" class="jf-view"></div>
+    </section>
+  </main>
+
+  <dialog class="jf-detail" id="jf-detail" aria-labelledby="jf-detail-title">
+    <div class="jf-detail-hero" id="jf-detail-hero"></div>
+    <button type="button" class="jf-close" id="jf-detail-close" aria-label="Close">×</button>
+    <div class="jf-detail-body" id="jf-detail-body"></div>
+  </dialog>
+
+  <dialog class="jf-player" id="jf-player" aria-labelledby="jf-player-title">
+    <div class="jf-player-bar">
+      <button type="button" class="jf-player-back" id="jf-player-close">← Back</button>
+      <span class="jf-player-title" id="jf-player-title"></span>
+      <label class="jf-player-pick" id="jf-audio-wrap" hidden>Audio <select id="jf-audio"></select></label>
+      <label class="jf-player-pick" id="jf-subs-wrap" hidden>Subtitles <select id="jf-subs"></select></label>
+    </div>
+    <video id="jf-video" controls playsinline preload="auto"></video>
+    <p class="jf-player-msg" id="jf-player-msg" role="status" hidden></p>
+  </dialog>
+</body>
+</html>

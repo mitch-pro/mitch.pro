@@ -21,6 +21,7 @@ pub mod daily_login;
 pub mod dayboard;
 pub mod friends;
 pub mod games;
+pub mod jellyfin;
 pub mod jeopardy;
 pub mod livekit;
 pub mod madlibs;
