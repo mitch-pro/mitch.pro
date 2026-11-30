@@ -261,7 +261,47 @@ pub enum HandoffError {
 pub struct Credentials {
     pub username: String,
     pub password: String,
+    /// How the user chose to keep these (`store` in the payload).
+    pub store: StoreMode,
+    /// Required for [`StoreMode::Passphrase`]; at least
+    /// [`MIN_PASSPHRASE_LEN`] characters.
+    pub passphrase: Option<String>,
 }
+
+/// How a user's Jellyfin username and password are kept (their choice at
+/// sign-in). See docs/jellyfin.md, "Saved sign-in".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StoreMode {
+    /// Sealed with the master key (the key saves use). The server signs back
+    /// in by itself when a session expires.
+    Server,
+    /// Encrypted with a key derived from the user's passphrase, which is never
+    /// stored. The server can't read them until the user enters it.
+    Passphrase,
+    /// Not kept. The user signs in again when a session expires.
+    None,
+}
+
+impl StoreMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            StoreMode::Server => "server",
+            StoreMode::Passphrase => "passphrase",
+            StoreMode::None => "none",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "server" => Some(StoreMode::Server),
+            "passphrase" => Some(StoreMode::Passphrase),
+            "none" => Some(StoreMode::None),
+            _ => None,
+        }
+    }
+}
+
+/// Shortest passphrase accepted for [`StoreMode::Passphrase`].
+pub const MIN_PASSPHRASE_LEN: usize = 8;
 
 impl TransportKey {
     pub fn generate() -> Self {
@@ -301,7 +341,9 @@ impl TransportKey {
     }
 
     /// Decrypts a sign-in sent as `{kid, epk, iv, ct}` (base64 fields).
-    pub fn open_credentials(&self, body: &Value, now_ms: i64) -> Result<Credentials, HandoffError> {
+    /// Decrypts any payload sent as `{kid, epk, iv, ct}` (base64 fields) and
+    /// checks its `ts` is within [`HANDOFF_MAX_AGE_MS`] of `now_ms`.
+    pub fn open_payload(&self, body: &Value, now_ms: i64) -> Result<Value, HandoffError> {
         let field = |k: &str| body.get(k).and_then(Value::as_str).unwrap_or("");
         if field("kid") != self.kid {
             return Err(HandoffError::WrongKey);
@@ -331,6 +373,13 @@ impl TransportKey {
         if (now_ms - ts).abs() > HANDOFF_MAX_AGE_MS {
             return Err(HandoffError::Invalid);
         }
+        Ok(v)
+    }
+
+    /// A sign-in: `{username, password, store, passphrase?, ts}`. `store`
+    /// defaults to `server`.
+    pub fn open_credentials(&self, body: &Value, now_ms: i64) -> Result<Credentials, HandoffError> {
+        let v = self.open_payload(body, now_ms)?;
         let username = v
             .get("username")
             .and_then(Value::as_str)
@@ -345,7 +394,25 @@ impl TransportKey {
         if username.is_empty() || username.len() > 256 || password.len() > 1024 {
             return Err(HandoffError::Invalid);
         }
-        Ok(Credentials { username, password })
+        let store = match v.get("store").and_then(Value::as_str) {
+            None => StoreMode::Server,
+            Some(m) => StoreMode::parse(m).ok_or(HandoffError::Invalid)?,
+        };
+        let passphrase = match store {
+            StoreMode::Passphrase => Some(passphrase_field(&v)?),
+            _ => None,
+        };
+        Ok(Credentials {
+            username,
+            password,
+            store,
+            passphrase,
+        })
+    }
+
+    /// A passphrase to unlock saved credentials: `{passphrase, ts}`.
+    pub fn open_passphrase(&self, body: &Value, now_ms: i64) -> Result<String, HandoffError> {
+        passphrase_field(&self.open_payload(body, now_ms)?)
     }
 
     /// Test/helper: what a browser does, for round-trip tests.
@@ -375,6 +442,18 @@ impl TransportKey {
         let e = base64::engine::general_purpose::STANDARD;
         serde_json::json!({ "kid": self.kid, "epk": e.encode(epk), "iv": e.encode(iv), "ct": e.encode(ct) })
     }
+}
+
+fn passphrase_field(v: &Value) -> Result<String, HandoffError> {
+    let p = v
+        .get("passphrase")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    if p.chars().count() < MIN_PASSPHRASE_LEN || p.len() > 1024 {
+        return Err(HandoffError::Invalid);
+    }
+    Ok(p)
 }
 
 /// HKDF-SHA256 (RFC 5869) with a 32-byte output: one expand block.
@@ -619,6 +698,170 @@ pub fn plain_text(html: &str) -> String {
         .join("\n")
 }
 
+/// Tidies the WebVTT Jellyfin makes from a subtitle track before the player
+/// gets it. ASS subtitles (most anime) carry typesetting that the conversion
+/// turns into plain cues:
+///
+/// - each layer of a sign (outline, shadow, text) becomes its own cue with the
+///   same text and time, which the browser stacks on separate rows, so the line
+///   shows twice with a gap;
+/// - an animated sign becomes one cue per few frames, flickering;
+/// - leftover override tags (`{=12}`, `{\an8}`) and vector drawings
+///   (`m 0 0 l 100 0 ...`) show up as text.
+///
+/// So: tags are removed, drawing-only and empty cues dropped, and cues with the
+/// same text and settings that overlap or follow on within 50 ms are merged
+/// into one. Anything that doesn't parse as a cue is passed through unchanged.
+pub fn clean_vtt(input: &str) -> String {
+    struct Cue {
+        start: u64,
+        end: u64,
+        settings: String,
+        text: String,
+    }
+    let input = input.replace("\r\n", "\n");
+    let mut blocks = input.split("\n\n");
+    let header = blocks.next().unwrap_or("WEBVTT").trim_end().to_string();
+    let mut cues: Vec<Cue> = Vec::new();
+    let mut other: Vec<String> = Vec::new();
+    for block in blocks {
+        let lines: Vec<&str> = block.trim_matches('\n').lines().collect();
+        let Some(ti) = lines.iter().position(|l| l.contains("-->")) else {
+            if !block.trim().is_empty() {
+                other.push(block.trim_matches('\n').to_string());
+            }
+            continue;
+        };
+        let (Some((a, rest)), true) = (lines[ti].split_once("-->"), ti <= 1) else {
+            other.push(block.trim_matches('\n').to_string());
+            continue;
+        };
+        let rest = rest.trim();
+        let (b, settings) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+        let (Some(start), Some(end)) = (vtt_time(a.trim()), vtt_time(b.trim())) else {
+            other.push(block.trim_matches('\n').to_string());
+            continue;
+        };
+        let text: Vec<String> = lines[ti + 1..]
+            .iter()
+            .map(|l| strip_ass_tags(l))
+            .map(|l| l.trim().to_string())
+            .filter(|l| !l.is_empty() && !is_ass_drawing(l))
+            .collect();
+        if text.is_empty() || end <= start {
+            continue;
+        }
+        cues.push(Cue {
+            start,
+            end,
+            settings: settings.trim().to_string(),
+            text: text.join("\n"),
+        });
+    }
+    cues.sort_by_key(|c| (c.start, c.end));
+    // Merge same text + settings that overlap or nearly touch. Keyed lookups
+    // keep this linear even for long karaoke tracks.
+    let mut out: Vec<Cue> = Vec::with_capacity(cues.len());
+    let mut last: std::collections::HashMap<(String, String), usize> =
+        std::collections::HashMap::new();
+    for c in cues {
+        let key = (c.text.clone(), c.settings.clone());
+        if let Some(&i) = last.get(&key) {
+            if c.start <= out[i].end + 50 {
+                out[i].end = out[i].end.max(c.end);
+                continue;
+            }
+        }
+        last.insert(key, out.len());
+        out.push(c);
+    }
+    let mut s = String::with_capacity(input.len());
+    s.push_str(&header);
+    s.push_str("\n\n");
+    for o in other {
+        s.push_str(&o);
+        s.push_str("\n\n");
+    }
+    for c in out {
+        s.push_str(&format!(
+            "{} --> {}",
+            fmt_vtt_time(c.start),
+            fmt_vtt_time(c.end)
+        ));
+        if !c.settings.is_empty() {
+            s.push(' ');
+            s.push_str(&c.settings);
+        }
+        s.push('\n');
+        s.push_str(&c.text);
+        s.push_str("\n\n");
+    }
+    s
+}
+
+/// `hh:mm:ss.ttt` or `mm:ss.ttt` → milliseconds.
+fn vtt_time(t: &str) -> Option<u64> {
+    let (hms, frac) = t.split_once('.')?;
+    let ms: u64 = format!("{frac:0<3}").get(..3)?.parse().ok()?;
+    let parts: Vec<u64> = hms
+        .split(':')
+        .map(|p| p.parse().ok())
+        .collect::<Option<_>>()?;
+    let secs = match parts.as_slice() {
+        [h, m, s] => h * 3600 + m * 60 + s,
+        [m, s] => m * 60 + s,
+        _ => return None,
+    };
+    Some(secs * 1000 + ms)
+}
+
+fn fmt_vtt_time(ms: u64) -> String {
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
+/// Removes `{...}` ASS override blocks and turns `\h` / `\N` into text.
+fn strip_ass_tags(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut depth = 0u32;
+    for ch in line.chars() {
+        match ch {
+            '{' => depth += 1,
+            '}' if depth > 0 => depth -= 1,
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out.replace("\\h", " ")
+        .replace("\\N", " ")
+        .replace("\\n", " ")
+}
+
+/// An ASS vector drawing: only drawing commands (`m n l b s p c`) and numbers,
+/// starting with a move.
+fn is_ass_drawing(line: &str) -> bool {
+    let mut tokens = line.split_whitespace();
+    if tokens.next() != Some("m") {
+        return false;
+    }
+    let mut numbers = 0;
+    for t in tokens {
+        if matches!(t, "m" | "n" | "l" | "b" | "s" | "p" | "c") {
+            continue;
+        }
+        if t.parse::<f64>().is_err() {
+            return false;
+        }
+        numbers += 1;
+    }
+    numbers >= 2
+}
+
 /// `slim_item` over a Jellyfin list response (`{Items: [...]}` or a bare array).
 pub fn slim_items(v: &Value) -> Value {
     let arr = v
@@ -739,8 +982,34 @@ mod tests {
             k.open_credentials(&body, now + 1000),
             Ok(Credentials {
                 username: "bob".into(),
-                password: "pw".into()
+                password: "pw".into(),
+                store: StoreMode::Server,
+                passphrase: None,
             })
+        );
+        // Passphrase mode needs a passphrase of at least 8 characters.
+        let pp = |p: &str| {
+            k.seal_for_tests(
+                json!({"username": "bob", "password": "pw", "store": "passphrase", "passphrase": p, "ts": now})
+                    .to_string()
+                    .as_bytes(),
+            )
+        };
+        assert_eq!(
+            k.open_credentials(&pp("short"), now),
+            Err(HandoffError::Invalid)
+        );
+        let ok = k.open_credentials(&pp("long enough"), now).unwrap();
+        assert_eq!(ok.store, StoreMode::Passphrase);
+        assert_eq!(ok.passphrase.as_deref(), Some("long enough"));
+        let bad_mode = k.seal_for_tests(
+            json!({"username": "bob", "password": "pw", "store": "cloud", "ts": now})
+                .to_string()
+                .as_bytes(),
+        );
+        assert_eq!(
+            k.open_credentials(&bad_mode, now),
+            Err(HandoffError::Invalid)
         );
         // Too old.
         assert_eq!(
@@ -829,6 +1098,34 @@ mod tests {
             sanitize_playlist(p),
             "#EXTM3U\n#EXTINF:9.6,\nhls1/main/0.ts?a=1\n"
         );
+    }
+
+    #[test]
+    fn vtt_layers_frames_and_debris_are_cleaned() {
+        let vtt = "WEBVTT\n\n\
+00:01:00.000 --> 00:01:00.050\n{=16}Physical Beauty\n\n\
+00:01:00.000 --> 00:01:00.050\n{=17}Physical Beauty\n\n\
+00:01:00.050 --> 00:01:00.100\n{=16}Physical Beauty\n\n\
+00:01:00.050 --> 00:01:00.100\n{=17}Physical Beauty\n\n\
+00:00:59.000 --> 00:01:02.000\nHello there\n\n\
+00:00:10.000 --> 00:00:12.000\n{=62=63}m -111 -68.5 l 110 -9.5 111 68.5\n\n\
+00:00:20.000 --> 00:00:22.000 line:20%\nTop line\n\n\
+00:00:21.000 --> 00:00:23.000\nTop line\n\n\
+00:00:30.000 --> 00:00:31.000\n{\\an8}\n\n\
+05:00.500 --> 05:01.000\nShort form\n\n";
+        let out = clean_vtt(vtt);
+        assert_eq!(
+            out,
+            "WEBVTT\n\n\
+00:00:20.000 --> 00:00:22.000 line:20%\nTop line\n\n\
+00:00:21.000 --> 00:00:23.000\nTop line\n\n\
+00:00:59.000 --> 00:01:02.000\nHello there\n\n\
+00:01:00.000 --> 00:01:00.100\nPhysical Beauty\n\n\
+00:05:00.500 --> 00:05:01.000\nShort form\n\n"
+        );
+        // Not a drawing: ordinary text starting with "m".
+        assert!(!is_ass_drawing("m 2 apples"));
+        assert!(is_ass_drawing("m 0 0 l 10 0 10 10"));
     }
 
     #[test]

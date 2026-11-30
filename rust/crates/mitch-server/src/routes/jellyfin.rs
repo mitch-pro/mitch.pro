@@ -859,7 +859,7 @@ async fn subtitles(lk: &Link, rest: &str) -> Response {
         .header(header::CONTENT_TYPE, "text/vtt; charset=utf-8")
         .header(header::CACHE_CONTROL, "private, max-age=3600")
         .header("x-content-type-options", "nosniff")
-        .body(axum::body::Body::from(text))
+        .body(axum::body::Body::from(jf::clean_vtt(&text)))
         .unwrap_or_default()
 }
 
