@@ -1,33 +1,6 @@
 //! Per-host PWA manifests — verbatim from server.js /manifest.json routes
 //! (serialized with serde_json's preserve_order to match JS.stringify order).
 
-pub fn pickle_manifest() -> serde_json::Value {
-    serde_json::json!({
-        "name": "Sexy Pickle Club",
-        "short_name": "Pickle Club",
-        "description": "The premier pickle community & cellar chat — installable and works offline.",
-        "id": "/",
-        "start_url": "/?utm_source=pwa",
-        "scope": "/",
-        "display": "standalone",
-        "display_override": ["standalone", "minimal-ui"],
-        "background_color": "#171918",
-        "theme_color": "#171918",
-        "orientation": "any",
-        "categories": ["social", "games", "productivity"],
-        "icons": [
-            { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-            { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-            { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-        ],
-        "shortcuts": [
-            { "name": "Matrix Chat", "short_name": "Matrix", "description": "Open encrypted Matrix chat", "url": "/matrix/?utm_source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-            { "name": "The Barrel", "short_name": "Barrel", "description": "Live pickle lounge", "url": "/barrel/?utm_source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-            { "name": "Bulletin", "short_name": "Bulletin", "description": "Official announcements", "url": "/bulletin/?utm_source=pwa-shortcut", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
-        ]
-    })
-}
-
 pub fn rjuhsd_manifest() -> serde_json::Value {
     serde_json::json!({
         "name": "RJUHSD Hub",

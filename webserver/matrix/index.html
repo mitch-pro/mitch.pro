@@ -281,18 +281,14 @@
 
       // ── Rebranding & Document Title Guardian ────────────────────
       (function() {
-        const host = window.location.hostname || '';
-        const isPickle = /(^|\.)sexypickleclub\.com$/.test(host);
-        const brandName = isPickle ? 'Sexy Pickle Club' : 'mitch.pro';
-        const matrixLabel = isPickle ? 'Pickle Matrix' : 'Mitch.pro Matrix';
+        const brandName = 'mitch.pro';
+        const matrixLabel = 'Mitch.pro Matrix';
         const defaultTitle = `Matrix Chat — ${brandName}`;
 
         const ssoMsg = document.getElementById('mitch-sso-msg');
         const ssoBtn = document.getElementById('mitch-sso-btn');
         if (ssoMsg) {
-          ssoMsg.textContent = isPickle
-            ? 'Sign in with your Sexy Pickle Club account'
-            : 'Sign in with your mitch.pro account';
+          ssoMsg.textContent = 'Sign in with your mitch.pro account';
         }
         if (ssoBtn) {
           ssoBtn.textContent = 'Sign in';

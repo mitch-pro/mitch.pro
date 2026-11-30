@@ -231,7 +231,7 @@ pub async fn notify_friends_online(state: &Arc<AppState>, email: &str) {
         let friend_raw = mitch_lib::jsval::string(&friend);
         let friend_norm = mitch_lib::auth::normalize_email(&friend_raw);
         if friend_norm.is_empty()
-            || !crate::routes::dm::notif_allowed(state, &friend_norm, "friends_online")
+            || !crate::routes::notif::notif_allowed(state, &friend_norm, "friends_online")
         {
             continue;
         }

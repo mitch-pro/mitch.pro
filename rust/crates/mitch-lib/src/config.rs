@@ -4,8 +4,8 @@
 //! - `BASE` is derived from `import.meta.dir` in JS; here from build/runtime paths.
 //! - `DATA_DIR` = `process.env.DATA_DIR` or `<BASE>/data`.
 //! - `WEBROOT` = `<BASE>/webserver`.
-//! - Hosts: `mitch.pro` → `webserver/`, `rjuhsd.school` → `webserver/rjuhsd/`,
-//!   `sexypickleclub.com` → `webserver/sexypickleclub/`.
+//! - Hosts: `mitch.pro` → `webserver/`, `rjuhsd.school` → `webserver/rjuhsd/`.
+//!   Every other host (including sexypickleclub.com) is a plain mirror of `webserver/`.
 //! - Bun's import-time `.env` writing (e.g. VAPID keys) must NOT be replicated
 //!   at import time; it becomes an explicit startup step.
 //!

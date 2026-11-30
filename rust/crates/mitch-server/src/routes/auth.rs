@@ -15,9 +15,7 @@ use serde_json::{json, Value};
 
 use crate::errors::json_resp;
 use crate::handler::get_real_ip;
-use crate::hosts::{
-    is_mitch_sso_host, is_pickle_host, is_rjuhsd_host, request_host, sso_back_allowed,
-};
+use crate::hosts::{is_mitch_sso_host, is_rjuhsd_host, request_host, sso_back_allowed};
 use crate::routes::admin::legacy::{html_base_template, unsubscribe_url};
 use crate::routes::me::account::{auth_success_response, is_secure_password};
 use crate::routes::me::security::{save_two_factor_config, two_factor_config};
@@ -820,9 +818,8 @@ const MAGIC_LINK_TTL_MS: i64 = 15 * 60 * 1000;
 fn magic_link_origin(state: &AppState, headers: &HeaderMap) -> String {
     let host = crate::hosts::request_host(headers);
     let name = host.split(':').next().unwrap_or("").to_lowercase();
-    let known = crate::hosts::is_mitch_sso_host(&state.cfg, &name)
-        || crate::hosts::is_rjuhsd_host(headers)
-        || crate::hosts::is_pickle_host(headers);
+    let known =
+        crate::hosts::is_mitch_sso_host(&state.cfg, &name) || crate::hosts::is_rjuhsd_host(headers);
     if known {
         crate::hosts::request_origin(headers)
     } else {
@@ -1848,31 +1845,6 @@ async fn suggest(state: &Arc<AppState>, headers: &HeaderMap, body_bytes: &[u8]) 
 
 // ── SSO Bridge ─────────────────────────────────────────────────────────────
 
-fn parse_sso_e2e_private_jwk(raw: Option<&str>) -> Option<Value> {
-    let raw_str = raw?.trim();
-    if raw_str.is_empty() || raw_str.len() > 8192 {
-        return None;
-    }
-    let cand: Value = serde_json::from_str(raw_str).ok()?;
-    if cand.get("kty").and_then(|v| v.as_str()) == Some("EC")
-        && cand.get("crv").and_then(|v| v.as_str()) == Some("P-256")
-        && cand.get("x").is_some()
-        && cand.get("y").is_some()
-        && cand.get("d").is_some()
-    {
-        Some(json!({
-            "kty": "EC",
-            "crv": "P-256",
-            "x": cand["x"],
-            "y": cand["y"],
-            "d": cand["d"],
-            "ext": true
-        }))
-    } else {
-        None
-    }
-}
-
 /// `GET /api/sso/bridge` (server.js:15031-15145).
 pub(crate) fn sso_bridge(state: &Arc<AppState>, headers: &HeaderMap, search: &str) -> Response {
     let req_h = request_host(headers);
@@ -1903,7 +1875,6 @@ pub(crate) fn sso_bridge(state: &Arc<AppState>, headers: &HeaderMap, search: &st
                     SsoBridgeToken {
                         email: email.clone(),
                         expires: now_ms() + 90_000,
-                        e2e_private_jwk: None,
                     },
                 );
             }
@@ -1942,17 +1913,12 @@ pub(crate) fn sso_bridge(state: &Arc<AppState>, headers: &HeaderMap, search: &st
 <body></body>
 <script>
 (function(){{
-  var jwk = "";
-  try {{
-    jwk = localStorage.getItem("_e2e_private_jwk_v3:{email}") || localStorage.getItem("_e2e_private_jwk") || "";
-  }} catch (e) {{}}
   var f = document.createElement("form");
   f.action = "/api/sso/bridge/handoff";
   f.method = "POST";
   function add(n, v) {{ var i = document.createElement("input"); i.type = "hidden"; i.name = n; i.value = v; f.appendChild(i); }}
   add("token", {token_json});
   add("back", {back_json});
-  if (jwk) add("e2ePrivateJwk", jwk);
   document.body.appendChild(f);
   f.submit();
 }})();
@@ -2010,11 +1976,6 @@ fn sso_bridge_handoff(state: &Arc<AppState>, headers: &HeaderMap, body_bytes: &[
         if let Some(rec) = map.get_mut(&token) {
             if now_ms() <= rec.expires && !rec.email.is_empty() {
                 valid_rec = true;
-                if let Some(jwk) =
-                    parse_sso_e2e_private_jwk(form.get("e2ePrivateJwk").map(|s| s.as_str()))
-                {
-                    rec.e2e_private_jwk = Some(jwk);
-                }
             }
         }
     }
@@ -2062,10 +2023,7 @@ fn sso_exchange(
     body_bytes: &[u8],
 ) -> Response {
     let req_h = request_host(headers);
-    if !is_rjuhsd_host(headers)
-        && !is_pickle_host(headers)
-        && !is_mitch_sso_host(&state.cfg, &req_h)
-    {
+    if !is_rjuhsd_host(headers) && !is_mitch_sso_host(&state.cfg, &req_h) {
         return json_resp(
             400,
             json!({ "error": "Exchange is not available on this host." }),
@@ -2112,39 +2070,6 @@ fn sso_exchange(
         &rec.email,
         &rec.email,
     );
-
-    let mut jwk = rec.e2e_private_jwk;
-    if jwk.is_none() {
-        jwk = parse_sso_e2e_private_jwk(params.get("e2ePrivateJwk").map(|s| s.as_str()));
-    }
-
-    if let Some(jwk_val) = jwk {
-        let store_key = format!("_e2e_private_jwk_v3:{}", rec.email);
-        let settle_html = format!(
-            r#"<!doctype html><meta charset="utf-8"><title>Signed in</title>
-<script>
-(function(){{
-  try {{ localStorage.setItem({key_json}, {jwk_json}); }} catch (e) {{}}
-  location.replace({dest_json});
-}})();
-</script>
-"#,
-            key_json = json!(store_key),
-            jwk_json = json!(jwk_val.to_string()),
-            dest_json = json!(dest_url)
-        );
-        let mut html_resp = Response::new(axum::body::Body::from(settle_html));
-        *html_resp.headers_mut() = resp.headers().clone();
-        html_resp.headers_mut().insert(
-            axum::http::header::CONTENT_TYPE,
-            HeaderValue::from_static("text/html; charset=utf-8"),
-        );
-        html_resp.headers_mut().insert(
-            axum::http::header::CACHE_CONTROL,
-            HeaderValue::from_static("no-store"),
-        );
-        return html_resp;
-    }
 
     resp.headers_mut().insert(
         axum::http::header::LOCATION,
@@ -2664,11 +2589,7 @@ mod tests {
             HeaderValue::from_static("mitchdog.com"),
         );
 
-        let resp_bridge = sso_bridge(
-            &state,
-            &headers,
-            "back=https%3A%2F%2Fsexypickleclub.com%2Fgames",
-        );
+        let resp_bridge = sso_bridge(&state, &headers, "back=https%3A%2F%2Fmitch.pro%2Fgames");
         assert_eq!(resp_bridge.status(), StatusCode::FOUND);
         let loc = resp_bridge
             .headers()
@@ -2691,13 +2612,13 @@ mod tests {
         let mut dest_headers = HeaderMap::new();
         dest_headers.insert(
             axum::http::header::HOST,
-            HeaderValue::from_static("sexypickleclub.com"),
+            HeaderValue::from_static("mitch.pro"),
         );
         let resp_exchange = sso_exchange(
             &state,
             &Method::GET,
             &dest_headers,
-            &format!("token={token}&back=https%3A%2F%2Fsexypickleclub.com%2Fgames"),
+            &format!("token={token}&back=https%3A%2F%2Fmitch.pro%2Fgames"),
             &[],
         );
         assert_eq!(resp_exchange.status(), StatusCode::FOUND);
@@ -2707,7 +2628,7 @@ mod tests {
             .unwrap()
             .to_str()
             .unwrap();
-        assert_eq!(redir, "https://sexypickleclub.com/games");
+        assert_eq!(redir, "https://mitch.pro/games");
     }
 
     #[test]
@@ -2721,13 +2642,14 @@ mod tests {
             "mitchdog.com"
         )
         .is_none());
-        // Pickle and the Mitch SSO hosts stay valid bridge targets.
+        // sexypickleclub.com is a plain mirror now, not a bridge target.
         assert!(crate::hosts::sso_back_allowed(
             &state.cfg,
             "https://sexypickleclub.com/barrel",
             "mitchdog.com"
         )
-        .is_some());
+        .is_none());
+        // The Mitch SSO hosts stay valid bridge targets.
         assert!(
             crate::hosts::sso_back_allowed(&state.cfg, "https://mitch.pro/", "mitchdog.com")
                 .is_some()

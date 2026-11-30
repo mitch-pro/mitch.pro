@@ -14,8 +14,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
-/// `dmStoreFiles(req)` (server.js:6201-6207) — sexypickleclub.com reads and
-/// writes the pickle_* stores so Cellar conversations stay separate.
+/// `dmStoreFiles(req)` (server.js:6201-6207). The pickle_* stores belonged to
+/// the removed sexypickleclub.com Cellar; they are kept only so existing
+/// cleared-state rows still migrate and follow an email rename.
 pub struct DmStore {
     pub dms: &'static str,
     pub groups: &'static str,

@@ -54,7 +54,7 @@ default on; only an explicit `false` blocks, and quiet hours mute every type.
 
 | Key | Gates |
 | --- | --- |
-| `dm`, `group` | Chat message pushes (Matrix and Secure Chat) |
+| `dm`, `group` | Matrix chat message pushes |
 | `calls` | Matrix voice/video call alerts (also requires `dm`/`group`) |
 | `friends_online` | "Friend came online" pushes |
 | `friend_requests` | Push for new and accepted friend requests |

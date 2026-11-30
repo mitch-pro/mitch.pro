@@ -1,5 +1,5 @@
 //! Multi-tenant host identity + site config, ported from server.js
-//! (`requestHost`, `isRjuhsdHost`, `isPickleHost`, `mitchSsoOrigins`, `site()`).
+//! (`requestHost`, `isRjuhsdHost`, `mitchSsoOrigins`, `site()`).
 
 use serde_json::Value;
 use std::collections::HashSet;
@@ -78,7 +78,7 @@ pub fn request_host(headers: &axum::http::HeaderMap) -> String {
     String::new()
 }
 
-/// `isRjuhsdHost()` / `isPickleHost()` — port-stripped, lowercased, exact or
+/// `isRjuhsdHost()` — port-stripped, lowercased, exact or
 /// subdomain match.
 pub fn is_host(host: &str, domain: &str) -> bool {
     let lowered = host.to_lowercase();
@@ -91,10 +91,6 @@ pub fn is_host(host: &str, domain: &str) -> bool {
 pub fn is_rjuhsd_host(headers: &axum::http::HeaderMap) -> bool {
     let host = request_host(headers);
     is_host(&host, "rjuhsd.school") || mitch_lib::site_domains::is_school_mirror(&host)
-}
-
-pub fn is_pickle_host(headers: &axum::http::HeaderMap) -> bool {
-    is_host(&request_host(headers), "sexypickleclub.com")
 }
 
 /// `mitchSsoOrigins()`: https://mitch.pro plus site.json primary/alternate
@@ -153,7 +149,7 @@ pub fn same_origin_request(headers: &axum::http::HeaderMap, cfg: Option<&SiteCon
 
 /// `ssoBackAllowed()`: resolve `rawBack` against the request host origin
 /// (exactly `new URL(rawBack, 'https://' + requestHost)`), require https and
-/// an allowed host (pickle/mitch-SSO). rjuhsd.school is deliberately not a
+/// an allowed host (mitch-SSO). rjuhsd.school is deliberately not a
 /// valid bridge target: it only ever gets a local `/enroll/` account, never
 /// a cross-domain SSO session bridged in from mitchdog.com.
 pub fn sso_back_allowed(cfg: &SiteConfig, raw_back: &str, req_host: &str) -> Option<url::Url> {
@@ -169,7 +165,7 @@ pub fn sso_back_allowed(cfg: &SiteConfig, raw_back: &str, req_host: &str) -> Opt
         return None;
     }
     let h = back.host_str().unwrap_or("").to_lowercase();
-    if is_host(&h, "sexypickleclub.com") || is_mitch_sso_host(cfg, &h) {
+    if is_mitch_sso_host(cfg, &h) {
         return Some(back);
     }
     None

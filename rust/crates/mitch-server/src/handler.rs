@@ -14,10 +14,10 @@ use axum::response::Response;
 use std::sync::Arc;
 
 use crate::errors::{err_resp, json_resp};
-use crate::hosts::{is_pickle_host, is_rjuhsd_host, request_host, sso_back_allowed, SiteConfig};
+use crate::hosts::{is_rjuhsd_host, request_host, sso_back_allowed, SiteConfig};
 use crate::inject::{inject_readability, inject_shared_head, recaptcha_loader_str};
 use crate::state::AppState;
-use crate::static_files::{pickle_asset_response, redirect, safe_webroot_path, serve_static};
+use crate::static_files::{redirect, safe_webroot_path, serve_static};
 
 /// `HTML_OPEN` — pages public on every host.
 pub const HTML_OPEN: &[&str] = &[
@@ -65,8 +65,6 @@ pub const HTML_OPEN: &[&str] = &[
     "/index-sales/index",
     "/rjuhsd",
     "/rjuhsd/index",
-    "/sexypickleclub",
-    "/sexypickleclub/index",
 ];
 
 /// `PROTECTED_FILES`.
@@ -930,7 +928,7 @@ async fn handle_resolved(
     }
 
     // 4b. Password Enforcement (Unified) — server.js ~8300-8330 (merged
-    // tree: games/matrix/game-portal/msn-games/rjuhsd/sexypickleclub are
+    // tree: games/matrix/game-portal/msn-games/rjuhsd are
     // public, plus /api/me/coins).
     let clean_path = {
         let trimmed = path.trim_end_matches('/');
@@ -980,8 +978,6 @@ async fn handle_resolved(
         || clean_path.starts_with("/support/")
         || clean_path == "/rjuhsd"
         || clean_path.starts_with("/rjuhsd/")
-        || clean_path == "/sexypickleclub"
-        || clean_path.starts_with("/sexypickleclub/")
         || path.starts_with("/api/puzzle/")
         || path == "/api/sms-reply"
         || path.starts_with("/staff-dashboard")
@@ -992,7 +988,6 @@ async fn handle_resolved(
         && path != "/ws"
         && path != "/"
         && !state.check_password_cookie(headers, None)
-        && !is_pickle_host(headers)
         && !is_rjuhsd_host(headers)
     {
         if path.starts_with("/api/") {
@@ -1094,8 +1089,8 @@ async fn handle_resolved(
                 return resp;
             }
         }
-        // Web push subscription and ntfy routes
-        if path.starts_with("/api/push/") || path == "/api/ntfy/topic" {
+        // Web push subscription routes
+        if path.starts_with("/api/push/") {
             if let Some(resp) =
                 crate::routes::push::handle_push_routes(&state, &method, &path, headers, body_bytes)
             {
@@ -1238,12 +1233,6 @@ async fn handle_resolved(
         {
             return resp;
         }
-        // pickle-* group (Step 9 batch 5): The Barrel, Clubhouse, Bulletin.
-        if let Some(resp) =
-            crate::routes::pickle::handle(&state, &method, &path, headers, body_bytes).await
-        {
-            return resp;
-        }
         // games group (Step 12): game-portal rewards + game stats/categories
         // (game-portal at server.js:16320, game-categories at 19081,
         // game-stats at 19107 — all before dm at 19452). Idle games land
@@ -1303,21 +1292,6 @@ async fn handle_resolved(
             {
                 return resp;
             }
-        }
-        // dm group (Step 11) — wired before canvas (JS file order:
-        // dm at 19452, canvas at 21634+).
-        if let Some(resp) =
-            crate::routes::dm::handle(&state, &method, &path, headers, body_bytes, &search).await
-        {
-            return resp;
-        }
-        // e2e group (Step 11 batch 4) — get-key at server.js:13739 (before dm
-        // at 19452), the rest at 15371-15795; paths are disjoint from dm so
-        // the wiring order only mirrors the JS file position.
-        if let Some(resp) =
-            crate::routes::e2e::handle(&state, &method, &path, headers, body_bytes, &search).await
-        {
-            return resp;
         }
         // canvas group (Step 10 batch 1).
         if let Some(resp) = crate::routes::canvas::handle(
@@ -1396,16 +1370,14 @@ async fn handle_resolved(
     }
 
     // Retired chat pages now live in Matrix.
-    if !is_pickle_host(headers)
-        && matches!(
-            path.trim_end_matches('/'),
-            "/encrypt" | "/encrypt.html" | "/encrypt/index.html" | "/public-chat" | "/premium-chat"
-        )
-    {
+    if matches!(
+        path.trim_end_matches('/'),
+        "/encrypt" | "/encrypt.html" | "/encrypt/index.html" | "/public-chat" | "/premium-chat"
+    ) {
         return redirect("/matrix/", 302);
     }
 
-    if public_help_base == "/faq" && !is_rjuhsd_host(headers) && !is_pickle_host(headers) {
+    if public_help_base == "/faq" && !is_rjuhsd_host(headers) {
         return redirect("/#help", 302);
     }
 
@@ -1419,17 +1391,11 @@ async fn handle_resolved(
     }
 
     let req_host = request_host(headers);
-    let pickle_host = is_pickle_host(headers);
     let rjuhsd_host = is_rjuhsd_host(headers);
 
     // 6. Per-host manifests (default host falls through to static).
-    if path == "/manifest.json" {
-        if pickle_host {
-            return manifest_response(crate::manifests::pickle_manifest());
-        }
-        if rjuhsd_host {
-            return manifest_response(crate::manifests::rjuhsd_manifest());
-        }
+    if path == "/manifest.json" && rjuhsd_host {
+        return manifest_response(crate::manifests::rjuhsd_manifest());
     }
 
     // A sitemap's URLs must be on the same site it's served from — a
@@ -1457,10 +1423,6 @@ async fn handle_resolved(
     }
 
     // 7. Site hubs and previews.
-    let pickle_hub_html = || -> Option<String> {
-        crate::static_files::webfs::read_text(&webroot.join("sexypickleclub").join("index.html"))
-            .map(|h| inject_shared_head(&h))
-    };
     let rjuhsd_hub_html =
         |req_host_val: Option<&str>, is_rjuhsd_val: bool, search_val: &str| -> Option<String> {
             crate::static_files::webfs::read_text(&webroot.join("rjuhsd").join("index.html")).map(
@@ -1468,11 +1430,6 @@ async fn handle_resolved(
             )
         };
 
-    if (path == "/" || path == "/index.html") && pickle_host {
-        if let Some(html) = pickle_hub_html() {
-            return html_response(html);
-        }
-    }
     if (path == "/" || path == "/index.html") && rjuhsd_host {
         if let Some(html) = rjuhsd_hub_html(Some(&req_host), true, &search) {
             return html_response(html);
@@ -1524,31 +1481,6 @@ async fn handle_resolved(
             if let Some(html) = rjuhsd_hub_html(Some(&req_host), true, &format!("school={slug}")) {
                 return html_response(html);
             }
-        }
-    }
-    if path == "/sexypickleclub"
-        || path == "/sexypickleclub/"
-        || path == "/sexypickleclub/index.html"
-    {
-        if let Some(html) = pickle_hub_html() {
-            return html_response(html);
-        }
-        return err_resp(404, Some("Not found"), None);
-    }
-    if pickle_host && path != "/" && path != "/index.html" {
-        if let Some(resp) = site_page_block(
-            &webroot.join("sexypickleclub"),
-            &path, &search, true, "sexypickleclub.com",
-            "pickle-bridge",
-            "This page isn't part of the Sexy Pickle Club.",
-            "The whole club lives on one page — sexypickleclub.com/ — and the rest of the network is over on mitch.pro. Sign in from the front door and you're in.",
-            headers, state.clone(),
-        ) {
-            return resp;
-        }
-        // Site-local assets; everything else falls through to the shared root.
-        if let Some(resp) = pickle_asset_response(&webroot, &path) {
-            return resp;
         }
     }
     if path == "/rjuhsd" || path == "/rjuhsd/" || path == "/rjuhsd/index.html" {
@@ -2153,7 +2085,7 @@ fn csrf_check(
     None
 }
 
-/// The pickle/rjuhsd site page blocks (shared shape in server.js ~20990-21125).
+/// The rjuhsd site page blocks (shared shape in server.js ~20990-21125).
 #[allow(clippy::too_many_arguments)]
 fn site_page_block(
     site_webroot: &std::path::Path,

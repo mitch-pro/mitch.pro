@@ -7143,7 +7143,7 @@ async fn dispatch_matrix_message_notifications(
         }
 
         let notif_key = if is_direct { "dm" } else { "group" };
-        if !crate::routes::dm::notif_allowed(state, &member_norm, notif_key) {
+        if !crate::routes::notif::notif_allowed(state, &member_norm, notif_key) {
             continue;
         }
 
@@ -7234,7 +7234,7 @@ async fn dispatch_matrix_invite_notifications(
         return;
     }
 
-    if !crate::routes::dm::notif_allowed(state, &member_norm, "dm") {
+    if !crate::routes::notif::notif_allowed(state, &member_norm, "dm") {
         return;
     }
 
@@ -7347,11 +7347,11 @@ async fn dispatch_matrix_call_notifications(
             continue;
         }
 
-        if !crate::routes::dm::notif_allowed(
+        if !crate::routes::notif::notif_allowed(
             state,
             &member_norm,
             if is_direct { "dm" } else { "group" },
-        ) || !crate::routes::dm::notif_allowed(state, &member_norm, "calls")
+        ) || !crate::routes::notif::notif_allowed(state, &member_norm, "calls")
         {
             continue;
         }

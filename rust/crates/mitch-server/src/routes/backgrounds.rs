@@ -20,8 +20,6 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-const PICKLE_ORIGIN: &str = "https://sexypickleclub.com";
-
 /// Resolves user background storage directory: `data/backgrounds/<sha256(norm)[..32]>/`.
 pub fn bg_user_dir(data_dir: &Path, norm: &str) -> PathBuf {
     let hash = sha256_hex(norm.as_bytes());
@@ -151,8 +149,6 @@ pub async fn handle(
                                 .status(200)
                                 .header("Content-Type", "image/webp")
                                 .header("Cache-Control", "public, max-age=31536000, immutable")
-                                .header("Access-Control-Allow-Origin", PICKLE_ORIGIN)
-                                .header("Vary", "Origin")
                                 .header("Cross-Origin-Resource-Policy", "cross-origin")
                                 .body(axum::body::Body::from(bytes))
                                 .unwrap_or_else(|_| {
@@ -182,8 +178,6 @@ pub async fn handle(
                         .status(200)
                         .header("Content-Type", mime)
                         .header("Cache-Control", "public, max-age=31536000, immutable")
-                        .header("Access-Control-Allow-Origin", PICKLE_ORIGIN)
-                        .header("Vary", "Origin")
                         .header("Cross-Origin-Resource-Policy", "cross-origin")
                         .body(axum::body::Body::from(bytes))
                         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response()),

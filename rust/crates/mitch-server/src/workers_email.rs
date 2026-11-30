@@ -62,20 +62,6 @@ pub fn spawn(state: Arc<AppState>) {
         });
     }
 
-    // cleanExpiredE2eAttachments — every 300s plus one immediate call at
-    // startup (server.js:25227-25233).
-    {
-        let state = state.clone();
-        tokio::spawn(async move {
-            let mut tick = tokio::time::interval(std::time::Duration::from_secs(300));
-            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                tick.tick().await; // first tick is immediate — the JS startup call
-                crate::routes::dm::clean_expired(&state);
-            }
-        });
-    }
-
     // rlLog sweep — every 300s (server.js:3477-3483).
     {
         let state = state.clone();
@@ -764,17 +750,7 @@ fn dm_digest_impl(state: &Arc<AppState>) -> Result<(), String> {
     let day_key = chrono::Utc::now().format("%Y-%m-%d").to_string();
 
     for (recip, (senders, latest_ts)) in unread {
-        // `(recip in e2eUsers) && (e2eUsers[recip].last_seen > offlineCutoff)`.
-        let online = state
-            .e2e_users
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .iter()
-            .any(|(k, u)| *k == recip && u.last_seen > offline_cutoff);
-        if online {
-            continue;
-        }
-        if !crate::routes::dm::notif_allowed(state, &recip, "digest") {
+        if !crate::routes::notif::notif_allowed(state, &recip, "digest") {
             continue;
         }
         let target_email = canonical_email(state, &recip);
@@ -920,7 +896,7 @@ fn dm_digest_impl(state: &Arc<AppState>) -> Result<(), String> {
             if (now_ms as i64) - last_seen < offline_cutoff {
                 continue;
             }
-            if !crate::routes::dm::notif_allowed(state, recip, "digest") {
+            if !crate::routes::notif::notif_allowed(state, recip, "digest") {
                 continue;
             }
             let target_email = canonical_email(state, recip);
@@ -1173,24 +1149,23 @@ fn make_matrix_notification_email_html(
 
 fn dm_prune_tick(state: &AppState) {
     let now = mitch_lib::school::now_millis() as f64;
-    for store in [mitch_lib::dm::DMS_MAIN, mitch_lib::dm::DMS_PICKLE] {
-        let path = state.data_dir().join(store.dms);
-        let dms = state.store.read_document(&path, json!([]));
-        let len = dms.as_array().map(|a| a.len()).unwrap_or(0);
-        let empty: Vec<Value> = Vec::new();
-        let pruned = mitch_lib::dm::prune_dms(
-            &state.store,
-            &state.cfg.data_dir,
-            dms.as_array().unwrap_or(&empty),
-            store.pickle,
-            now,
-        );
-        if pruned.len() != len {
-            state
-                .store
-                .write_document(&path, &Value::Array(pruned))
-                .ok();
-        }
+    let store = mitch_lib::dm::DMS_MAIN;
+    let path = state.data_dir().join(store.dms);
+    let dms = state.store.read_document(&path, json!([]));
+    let len = dms.as_array().map(|a| a.len()).unwrap_or(0);
+    let empty: Vec<Value> = Vec::new();
+    let pruned = mitch_lib::dm::prune_dms(
+        &state.store,
+        &state.cfg.data_dir,
+        dms.as_array().unwrap_or(&empty),
+        store.pickle,
+        now,
+    );
+    if pruned.len() != len {
+        state
+            .store
+            .write_document(&path, &Value::Array(pruned))
+            .ok();
     }
 }
 

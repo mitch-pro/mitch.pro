@@ -384,8 +384,6 @@
   .hint { color: var(--t-fg2); font-size: 0.78rem; }
   .file-input-gap { margin-top: 0.55rem; }
   .hidden { display: none; }
-  .ntfy-topic-input { flex: 1; min-width: 220px; }
-  .ntfy-label { flex: 0 0 100%; text-align: left; font-size: 0.78rem; font-weight: 600; color: var(--t-fg2); }
   .section-sub.spaced { margin-top: 14px; }
   .section-sub.spaced a { font-weight: 650; }
 
@@ -1030,7 +1028,7 @@
 
   <section class="pref-section" id="security">
     <h2>Security</h2>
-    <p class="section-sub">Update your account password. This will also update your E2E encryption keys.</p>
+    <p class="section-sub">Update your account password.</p>
 
     <div class="control-grid">
       <div class="field">
@@ -1257,17 +1255,6 @@
       </div>
     </div>
 
-    <hr class="divider soft">
-    <div class="action-center">
-      <h3 class="subsection-title">Phone alerts via ntfy</h3>
-      <p class="section-sub">Get Secure Chat alerts on your phone with the free <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a> app, even without web push. Enter a topic name (letters, numbers, dashes, underscores) to use ntfy.sh, or paste a full custom server URL. Leave blank to disable.</p>
-      <div class="session-actions">
-        <label class="ntfy-label" for="ntfyTopicInput">ntfy topic or URL</label>
-        <input id="ntfyTopicInput" class="ntfy-topic-input" type="text" maxlength="256" placeholder="mitch-chat-x7k2 or https://ntfy.example.com/topic">
-        <button class="soft-btn" id="saveNtfyBtn" type="button" onclick="saveNtfyTopic()">Save</button>
-      </div>
-      <div class="status-line" id="ntfyStatus" aria-live="polite"></div>
-    </div>
   </section>
 
   <section class="pref-section" id="homepage">
@@ -1385,7 +1372,7 @@
   <hr class="divider soft">
   <div class="field">
     <label>Delete Account</label>
-    <p class="field-sub">Permanently delete your account, coins, stats, profile, and E2E keys. This cannot be undone.</p>
+    <p class="field-sub">Permanently delete your account, coins, stats and profile. This cannot be undone.</p>
     <button class="soft-btn danger" type="button" id="deleteAccountBtn">Delete account</button>
     <div class="status-line" id="deleteAccountStatus"></div>
   </div>
@@ -1400,175 +1387,6 @@
 
 <script>
 var myEmail = '';
-const b2h = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2,'0')).join('');
-
-async function deriveEncryptionKeyFromPassword(password, email, saltHex, iterations) {
-  const enc = new TextEncoder();
-  const baseKey = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(password),
-    "PBKDF2",
-    false,
-    ["deriveKey", "deriveBits"]
-  );
-  // Salt: random 32 bytes for new wraps; the email for backups created before
-  // the random-salt upgrade (same derivation Secure Chat uses).
-  const salt = saltHex
-    ? new Uint8Array(String(saltHex).match(/../g).map(x => parseInt(x, 16)))
-    : enc.encode(email.toLowerCase().trim());
-  return crypto.subtle.deriveKey(
-    {
-      name: "PBKDF2",
-      salt: salt,
-      iterations: iterations || 100000,
-      hash: "SHA-256"
-    },
-    baseKey,
-    { name: "AES-GCM", length: 256 },
-    false,
-    ["encrypt", "decrypt"]
-  );
-}
-
-async function genKP() {
-  return crypto.subtle.generateKey({ name:'ECDH', namedCurve:'P-256' }, true, ['deriveKey', 'deriveBits']);
-}
-
-// Mirror of Secure Chat's normEmail so both pages compute the same
-// account-scoped localStorage keys for the device key.
-function normPrefEmail(email) {
-  email = String(email || '').toLowerCase().trim();
-  if (!email.includes('@')) return email;
-  const at = email.lastIndexOf('@');
-  let local = email.slice(0, at).split('+')[0].replace(/\./g, '');
-  let domain = email.slice(at + 1);
-  if (domain === 'student.rjuhsd.us') domain = 'student.mitch.pro';
-  return local + '@' + domain;
-}
-
-async function exportPub(kp) {
-  return b2h(await crypto.subtle.exportKey('raw', kp.publicKey));
-}
-
-const h2b = hex => new Uint8Array(hex.match(/.{1,2}/g).map(byte => parseInt(byte, 16)));
-
-async function rotateE2EKeys(email, currentPassword, newPassword) {
-  try {
-    // 1. Fetch current key info from the server
-    const getRes = await fetch('/api/e2e/get-key', { credentials: 'include' });
-    if (!getRes.ok) {
-      console.warn("[E2E] No existing E2E keys found on server. Generating new key pair.");
-      await generateNewE2EKeys(email, newPassword);
-      return;
-    }
-    const keyInfo = await getRes.json();
-    if (!keyInfo.success || !keyInfo.pubKeyHex) {
-      console.warn("[E2E] No successful E2E keys found on server. Generating new key pair.");
-      await generateNewE2EKeys(email, newPassword);
-      return;
-    }
-
-    let privateJwk = null;
-    // Same account-scoped storage key Secure Chat derives from its (masked)
-    // email — including the rjuhsd.us → mitch.pro domain mapping.
-    const norm = normPrefEmail(email);
-    const scopedStorageKey = '_e2e_private_jwk_v3:' + encodeURIComponent(norm);
-    const localJwkStr = localStorage.getItem(scopedStorageKey) || localStorage.getItem('_e2e_private_jwk');
-    if (localJwkStr) {
-      try {
-        privateJwk = JSON.parse(localJwkStr);
-      } catch (e) {}
-    }
-
-    // 2. If not in localStorage, decrypt using currentPassword
-    if (!privateJwk) {
-      if (!currentPassword) {
-        throw new Error("Old private key not found in storage and no current password provided.");
-      }
-      const oldAesKey = await deriveEncryptionKeyFromPassword(
-        currentPassword, email, keyInfo.kdfSaltHex, keyInfo.kdfIterations || 0);
-      const iv = h2b(keyInfo.ivHex);
-      const ciphertext = h2b(keyInfo.encryptedPrivateJwk);
-      const decrypted = await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv },
-        oldAesKey,
-        ciphertext
-      );
-      privateJwk = JSON.parse(new TextDecoder().decode(decrypted));
-    }
-
-    // 3. Encrypt the private JWK with the new password — fresh random salt
-    //    and 600k iterations, same parameters Secure Chat writes.
-    const kdfSaltHex = b2h(crypto.getRandomValues(new Uint8Array(32)));
-    const newAesKey = await deriveEncryptionKeyFromPassword(newPassword, email, kdfSaltHex, 600000);
-    const privateJwkBytes = new TextEncoder().encode(JSON.stringify(privateJwk));
-    const newIv = crypto.getRandomValues(new Uint8Array(12));
-    const newCiphertext = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv: newIv },
-      newAesKey,
-      privateJwkBytes
-    );
-
-    const encryptedPrivateJwk = b2h(newCiphertext);
-    const ivHex = b2h(newIv);
-
-    // 4. Register the re-encrypted private key with the SAME public key
-    const res = await fetch('/api/e2e/register-key', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        pubKeyHex: keyInfo.pubKeyHex, encryptedPrivateJwk, ivHex,
-        kdfSaltHex, kdfIterations: 600000
-      })
-    });
-    const d = await res.json();
-    if (d.success) {
-      localStorage.setItem(scopedStorageKey, JSON.stringify(privateJwk));
-      console.log("[E2E] Successfully migrated E2E keys with new password.");
-    } else {
-      throw new Error(d.message || "Failed to register migrated keys");
-    }
-  } catch (err) {
-    console.error("[E2E] Failed to migrate keys, generating new ones:", err);
-    await generateNewE2EKeys(email, newPassword);
-  }
-}
-
-async function generateNewE2EKeys(email, newPassword) {
-  try {
-    const kp = await genKP();
-    const privateJwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
-    // Fresh random salt + 600k iterations, matching Secure Chat's wrapping.
-    const kdfSaltHex = b2h(crypto.getRandomValues(new Uint8Array(32)));
-    const aesKey = await deriveEncryptionKeyFromPassword(newPassword, email, kdfSaltHex, 600000);
-    const privateJwkBytes = new TextEncoder().encode(JSON.stringify(privateJwk));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ciphertext = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      aesKey,
-      privateJwkBytes
-    );
-
-    const pubHex = await exportPub(kp);
-    const encryptedPrivateJwk = b2h(ciphertext);
-    const ivHex = b2h(iv);
-
-    const res = await fetch('/api/e2e/register-key', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pubKeyHex: pubHex, encryptedPrivateJwk, ivHex, kdfSaltHex, kdfIterations: 600000 })
-    });
-    const d = await res.json();
-    if (d.success) {
-      localStorage.setItem('_e2e_private_jwk_v3:' + encodeURIComponent(normPrefEmail(email)), JSON.stringify(privateJwk));
-      console.log("[E2E] Generated and registered fresh E2E key pair.");
-    }
-  } catch (err) {
-    console.error("[E2E] Failed to generate fresh E2E keys:", err);
-  }
-}
 
 var PRIVACY_CONFIG_KEY  = '_prefPrivacy';
 var HOME_CONFIG_KEY     = '_prefHomepage';
@@ -2416,45 +2234,6 @@ async function loadBlogAlerts() {
   }
 }
 
-async function loadNtfyTopic() {
-  try {
-    const res = await fetch('/api/ntfy/topic', { credentials: 'include', cache: 'no-store' });
-    if (!res.ok) return;
-    const data = await res.json();
-    const input = document.getElementById('ntfyTopicInput');
-    if (input && data.topic) input.value = data.topic;
-  } catch {}
-}
-
-async function saveNtfyTopic() {
-  const input = document.getElementById('ntfyTopicInput');
-  const btn = document.getElementById('saveNtfyBtn');
-  if (!input || btn.disabled) return;
-  const topic = input.value.trim();
-  btn.disabled = true;
-  btn.textContent = 'Saving…';
-  setStatus('ntfyStatus', '');
-  try {
-    const res = await fetch('/api/ntfy/topic', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ topic })
-    });
-    const data = await res.json().catch(function(){ return {}; });
-    if (res.ok) {
-      setStatus('ntfyStatus', topic ? 'Saved — ntfy alerts will go to "' + topic + '".' : 'ntfy alerts disabled.');
-    } else {
-      setStatus('ntfyStatus', data.error || 'Could not save topic. Try again.', true);
-    }
-  } catch (e) {
-    setStatus('ntfyStatus', errMsg(e, 'Could not save topic. Try again.'), true);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Save';
-  }
-}
-
 async function saveBlogAlerts() {
   const toggle = document.getElementById('blogAlertsToggle');
   if (!toggle) return;
@@ -2638,7 +2417,6 @@ async function deleteAccount() {
   document.getElementById('privNewsletterToggle').checked    = pk.newsletter !== false;
   if (!schoolPrefs) {
     loadBlogAlerts();
-    loadNtfyTopic();
 
     fetch('/api/me').then(function(r){return r.ok ? r.json() : {};}).then(function(me){
       if (me.email) myEmail = me.email;
@@ -2683,7 +2461,6 @@ async function deleteAccount() {
     document.getElementById(id).addEventListener('change', saveAll);
   });
   document.getElementById('blogAlertsToggle').addEventListener('change', saveBlogAlerts);
-  document.getElementById('ntfyTopicInput').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); saveNtfyTopic(); } });
   document.querySelectorAll('.status-line').forEach(function(el) { el.setAttribute('aria-live', 'polite'); });
   document.getElementById('exportPrefsBtn').onclick = exportPreferences;
   document.getElementById('importPrefsBtn').onclick = function() { document.getElementById('importPrefsInput').click(); };
@@ -2771,11 +2548,6 @@ async function deleteAccount() {
       if (data.success) {
         status.style.color = 'var(--t-ac)';
         status.textContent = 'Password changed successfully!';
-        if (myEmail) {
-          status.textContent = 'Password changed. Re-encrypting Secure Chat keys...';
-          await rotateE2EKeys(myEmail, currentPassword, newPassword);
-          status.textContent = 'Password changed and Secure Chat keys rotated successfully!';
-        }
         document.getElementById('currPass').value = '';
         document.getElementById('newPass').value = '';
         document.getElementById('confirmPass').value = '';

@@ -865,7 +865,6 @@ pub fn rate_limit_for(endpoint: &str) -> (u32, u32) {
         "/api/magic-link/verify" => (20, 600),
         "/api/claim-token" => (10, 3600),
         "/api/pass" => (60, 60),
-        "/api/e2e/verify-password" => (5, 60),
         "/api/content" => (120, 60),
         "/api/ping" => (120, 60),
         "/api/presence/count" | "/api/access/status" => (6000, 60),
@@ -891,8 +890,6 @@ pub fn rate_limit_for(endpoint: &str) -> (u32, u32) {
         "/api/blog/upload" => (10, 60),
         "/api/backgrounds/upload" => (6, 120),
         "/api/backgrounds/delete" => (20, 60),
-        "/api/dm/attachment/upload" => (20, 60),
-        "/api/dm/attachments/delete" => (30, 60),
         "/api/blog/subscription" => (20, 60),
         "/api/newsletter-signup" => (3, 60),
         "/api/newsletter/unsubscribe-direct" => (10, 600),
@@ -919,22 +916,6 @@ pub fn rate_limit_for(endpoint: &str) -> (u32, u32) {
         "/api/profile/report" => (5, 300),
         "/api/admin/profile-reports/resolve" => (20, 60),
         "/api/presence/heartbeat" => (240, 60),
-        "/api/pickle-chat/history" => (60, 60),
-        "/api/pickle-chat/send" => (3, 10),
-        "/api/pickle-chat/react" => (30, 10),
-        "/api/pickle-chat/presence" => (10, 60),
-        "/api/pickle-club/vote" => (5, 60),
-        "/api/pickle-club/crunch" => (5, 60),
-        "/api/pickle-club/membership" => (60, 60),
-        "/api/pickle-club/join" => (3, 300),
-        "/api/pickle-club/applicants" => (30, 60),
-        "/api/pickle-club/decide" => (30, 60),
-        "/api/pickle-club/owners" => (30, 60),
-        "/api/pickle-bulletin/state" => (120, 60),
-        "/api/pickle-bulletin/post" => (5, 300),
-        "/api/pickle-bulletin/react" => (30, 10),
-        "/api/pickle-bulletin/delete" => (10, 60),
-        "/api/dm/send" => (20, 10),
         "/api/marketplace/list" => (1, 30),
         "/api/marketplace/buy" => (1, 30),
         "/api/marketplace/cancel" => (2, 30),
@@ -1751,12 +1732,12 @@ mod tests {
             assert!(!rl2.rate_limited("anon", UNLISTED));
         }
         assert!(rl2.rate_limited("anon", UNLISTED));
-        // Listed endpoints use their own window: /api/dm/send is [20, 10].
+        // Listed endpoints use their own window: /api/ai is [20, 60].
         let rl3 = RateLimiter::new();
         for _ in 0..20 {
-            assert!(!rl3.rate_limited("ip:1.2.3.4", "/api/dm/send"));
+            assert!(!rl3.rate_limited("ip:1.2.3.4", "/api/ai"));
         }
-        assert!(rl3.rate_limited("ip:1.2.3.4", "/api/dm/send"));
+        assert!(rl3.rate_limited("ip:1.2.3.4", "/api/ai"));
         // Different endpoints have independent buckets.
         assert!(!rl3.rate_limited("ip:1.2.3.4", "/api/ping"));
     }

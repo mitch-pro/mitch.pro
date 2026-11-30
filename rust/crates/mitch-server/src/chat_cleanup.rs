@@ -8,27 +8,6 @@ use mitch_lib::{auth::encode_uri_component as enc, chat_cleanup as data};
 use serde_json::{json, Value};
 use std::{collections::HashMap, sync::Arc};
 
-pub fn clear_relay(state: &AppState, email: &str) {
-    let cutoff = data::account_removals(&state.store)
-        .get(email)
-        .copied()
-        .unwrap_or(0);
-    let ids: Vec<String> = state
-        .e2e_users
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .iter()
-        .filter(|(_, u)| mitch_lib::auth::normalize_email(&u.email) == email)
-        .map(|(id, _)| id.clone())
-        .collect();
-    state
-        .e2e_messages
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .values_mut()
-        .for_each(|messages| messages.retain(|m| !ids.contains(&m.from) || m.timestamp > cutoff));
-}
-
 fn sender_cutoffs(state: &AppState) -> HashMap<String, (String, i64)> {
     let removals = data::account_removals(&state.store);
     let mut result = data::identity_cutoffs(&state.store);
@@ -380,7 +359,6 @@ async fn cleanup_matrix(
 /// Shared by the background worker and by account deletion, which tries the
 /// job immediately so a small account is fully gone before the response.
 pub async fn run_job(state: &AppState, email: &str, cutoff: i64) -> bool {
-    clear_relay(state, email);
     let erase = data::is_erasure(&state.store, email);
     let result = cleanup_matrix(state, email, cutoff, erase).await;
     let (done, error) = match &result {

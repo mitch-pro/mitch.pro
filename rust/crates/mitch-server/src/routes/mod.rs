@@ -3,7 +3,7 @@
 //! through `mitch-lib`/`State`.
 //!
 //! Groups land in plan Steps 7-13, in this order:
-//! misc (7) → admin (8) → me + pickle (9) → canvas (10) → dm (11) →
+//! misc (7) → admin (8) → me (9) → canvas (10) →
 //! games/jeopardy/battleship/chess_vs (12) → team/vm (13).
 
 pub mod admin;
@@ -19,8 +19,6 @@ pub mod chess_vs;
 pub mod companion;
 pub mod daily_login;
 pub mod dayboard;
-pub mod dm;
-pub mod e2e;
 pub mod friends;
 pub mod games;
 pub mod jeopardy;
@@ -33,7 +31,7 @@ pub mod members;
 pub mod misc;
 pub mod movies;
 pub mod music;
-pub mod pickle;
+pub mod notif;
 pub mod portal_catalog;
 pub mod premium_email;
 pub mod proxy;
