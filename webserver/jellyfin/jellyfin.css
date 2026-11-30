@@ -8,14 +8,38 @@
 .jf-error { margin: 0 0 1rem; color: color-mix(in srgb, #dc2626 75%, var(--t-fg)); font-size: 0.88rem; }
 
 .jf-signin { max-width: 420px; }
-.jf-signin input { width: 100%; box-sizing: border-box; }
+.jf-signin input:not([type=radio]):not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+
+/* ------------------------------------------------------- saved sign-in */
+.jf-saved { margin: 0.5rem 0 0; color: var(--t-fg2); font-size: 0.85rem; }
+.jf-saved[hidden] { display: none; }
+.jf-link {
+  display: inline; min-height: 0; padding: 0; margin-left: 0.5rem; border: 0; background: none;
+  color: var(--t-ac); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.jf-link:hover { background: none; color: var(--t-ac2); }
+.jf-link[hidden] { display: none; }
+.jf-store { margin: 0 0 1rem; padding: 0; border: 0; }
+.jf-store legend { margin-bottom: 0.5rem; color: var(--t-fg2); font-size: 0.8rem; font-weight: 600; }
+.jf-choice {
+  display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 0 0.5rem; padding: 0.65rem 0.75rem;
+  color: var(--t-fg); font-size: 0.9rem; font-weight: 400;
+  border: 1px solid var(--t-bd); border-radius: var(--t-radius-sm); cursor: pointer;
+}
+.jf-choice:has(input:checked) { border-color: var(--t-ac); background: var(--t-bg3); }
+.jf-choice input { flex: none; margin-top: 0.2rem; }
+.jf-choice strong { display: block; font-weight: 600; }
+.jf-hint { display: block; margin-top: 0.15rem; color: var(--t-fg2); font-size: 0.8rem; line-height: 1.45; }
+.jf-passphrase[hidden] { display: none; }
 
 /* ---------------------------------------------------------------- bar */
 .jf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 1.5rem; }
 .jf-tabs { display: flex; gap: 0.4rem; }
 .jf-tabs .tab-btn { padding: 0.45rem 0.95rem; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.jf-tabs .tab-btn[hidden] { display: none; }
 .jf-tabs .tab-btn[aria-current=page] { color: var(--t-fg); background: var(--t-bg3); border-color: var(--t-ac); }
 .jf-search input { width: min(280px, 100%); box-sizing: border-box; }
+.jf-search[hidden] { display: none; }
 
 /* ------------------------------------------------------------- shelves */
 .jf-shelf { margin: 0 0 2rem; }
@@ -54,6 +78,32 @@
 .jf-crumbs { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 1rem; }
 .jf-crumbs h2 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
 .jf-sort { margin-left: auto; width: auto; min-width: 140px; }
+
+/* ------------------------------------------------------------ requests */
+.jf-req-search { display: flex; gap: 0.5rem; margin: 0 0 1.75rem; max-width: 560px; }
+.jf-req-search input { flex: 1; min-width: 0; }
+.jf-pill {
+  position: absolute; z-index: 2; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 8px;
+  border-radius: 999px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--t-bg) 88%, transparent); color: var(--t-fg); border: 1px solid var(--t-bd);
+}
+.jf-pill.static { position: static; display: inline-block; justify-self: start; max-width: none; }
+.jf-pill.ok { color: color-mix(in srgb, #16a34a 75%, var(--t-fg)); border-color: color-mix(in srgb, #16a34a 50%, var(--t-bd)); }
+.jf-pill.bad { color: color-mix(in srgb, #dc2626 75%, var(--t-fg)); border-color: color-mix(in srgb, #dc2626 50%, var(--t-bd)); }
+.jf-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jf-req {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 12px; align-items: center;
+  padding: 8px; background: var(--t-bg2); border: 1px solid var(--t-bd); border-radius: var(--t-radius);
+}
+.jf-req-art { width: 46px; border-radius: var(--t-radius-sm); }
+.jf-req-main { display: block; min-width: 0; min-height: 0; padding: 0; text-align: left; background: none; border: 0; color: var(--t-fg); cursor: pointer; font: inherit; }
+.jf-req-main:hover { background: none; }
+.jf-req-main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-req-actions button { min-height: 32px; padding: 0.3rem 0.75rem; font-size: 0.8rem; }
+.jf-subhead { margin: 1.5rem 0 0.6rem; font-size: 1rem; font-weight: 700; }
+.jf-season-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.jf-season-pick label { display: flex; gap: 0.5rem; align-items: center; margin: 0; color: var(--t-fg); font-size: 0.9rem; font-weight: 400; }
+.jf-season-pick input:disabled + span { color: var(--t-fg2); }
 
 /* -------------------------------------------------------------- detail */
 .jf-detail {
@@ -115,4 +165,6 @@
   .jf-ep { grid-template-columns: 120px minmax(0, 1fr); }
   .jf-ep-actions { grid-column: 1 / -1; flex-direction: row; }
   .jf-search, .jf-search input { width: 100%; }
+  .jf-req { grid-template-columns: 40px minmax(0, 1fr); }
+  .jf-req .jf-pill.static, .jf-req-actions { grid-column: 2; }
 }

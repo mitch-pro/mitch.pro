@@ -39,6 +39,7 @@ pub mod proxy;
 pub mod push;
 pub mod rjuhsd_online;
 pub mod school_menu;
+pub mod seerr;
 pub mod staff_hub;
 pub mod support;
 pub mod teachers;

@@ -4,17 +4,22 @@
 //! The browser never talks to Jellyfin. It signs in by sending its Jellyfin
 //! username and password encrypted to this process (see
 //! `mitch_lib::jellyfin::TransportKey`); the server signs in to the Jellyfin
-//! server named by `JELLYFIN_URL`, keeps only the access token (sealed at
-//! rest), and from then on makes every Jellyfin call, including the video
-//! stream, with that token. Watch history and resume points are Jellyfin's own
-//! (the server reports playback to Jellyfin like any other client).
+//! server named by `JELLYFIN_URL` (and Seerr, `routes/seerr.rs`), keeps the
+//! access token sealed at rest, and from then on makes every Jellyfin call,
+//! including the video stream, with that token. The password is kept or not
+//! as the user chose (`StoreMode`): sealed with the master key, encrypted
+//! under their passphrase, or not at all. Watch history and resume points are
+//! Jellyfin's own (the server reports playback like any other client).
 //!
 //! | endpoint | what |
 //! | --- | --- |
 //! | `GET status` | whether Jellyfin is set up here, and this account's sign-in |
 //! | `GET key` | the public key to encrypt a sign-in to |
 //! | `POST link` | `{kid, epk, iv, ct}`: sign in to Jellyfin |
-//! | `POST unlink` | sign out (the token is revoked at Jellyfin too) |
+//! | `POST unlink` | sign out of Jellyfin and Seerr (revoked upstream) and forget the saved password |
+//! | `POST unlock` | `{kid, epk, iv, ct}` of `{passphrase}`: sign back in from a passphrase-locked password |
+//! | `POST forget` | forget the saved password (stay signed in) |
+//! | `GET/POST seerr/*` | requests, see `routes/seerr.rs` |
 //! | `GET home` | continue watching, next up, recently added, libraries |
 //! | `GET items?parent=&q=&start=&sort=` | a library or folder, or a search |
 //! | `GET item?id=` | one item, plus its seasons for a series |
@@ -29,16 +34,20 @@
 //!
 //! Every endpoint needs a site login and Jellyfin access granted by the owner
 //! (`mitch_lib::jellyfin::has_access`; 404 without it, like the page).
-//! Everything but `status`, `key` and `link` also needs a Jellyfin sign-in. If Jellyfin answers 401 (token
-//! revoked, user deleted), the link is dropped and the page asks to sign in
-//! again.
+//! Everything else also needs a Jellyfin sign-in. When Jellyfin answers 401
+//! (token expired or revoked), the sign-in is renewed once from the saved
+//! password ([`reauth`]); with a passphrase-locked password the page asks for
+//! the passphrase (403 `passphrase_needed`), and with none it asks the user to
+//! sign in again (403 `not_linked`).
 
 use crate::routes::me::{cookies_of, json_response, me_uid};
 use crate::state::AppState;
 use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::response::Response;
-use mitch_lib::jellyfin::{self as jf, HandoffError, Link};
+use mitch_lib::jellyfin::{self as jf, HandoffError, Link, SavedSignIn, StoreMode};
+use mitch_lib::seerr;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -55,7 +64,7 @@ fn transport_key() -> &'static jf::TransportKey {
 
 /// API calls: short timeout, no redirects (a redirect could only point the
 /// token somewhere else).
-fn api_client() -> &'static reqwest::Client {
+pub(super) fn api_client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| {
         reqwest::Client::builder()
@@ -85,7 +94,7 @@ fn email_of(state: &AppState, headers: &HeaderMap) -> Option<String> {
     mitch_lib::auth::email_from_sid(&state.store, &state.id_secret, &me_uid(&cookies))
 }
 
-fn qs(search: &str, key: &str) -> String {
+pub(super) fn qs(search: &str, key: &str) -> String {
     url::form_urlencoded::parse(search.as_bytes())
         .find(|(k, _)| k == key)
         .map(|(_, v)| v.into_owned())
@@ -96,12 +105,8 @@ fn enc(s: &str) -> String {
     url::form_urlencoded::byte_serialize(s.as_bytes()).collect()
 }
 
-fn err(code: u16, error: &str, kind: &str) -> Response {
+pub(super) fn err(code: u16, error: &str, kind: &str) -> Response {
     json_response(code, json!({ "error": error, "code": kind }))
-}
-
-fn not_linked() -> Response {
-    err(403, "Sign in to Jellyfin first.", "not_linked")
 }
 
 fn upstream_failed() -> Response {
@@ -132,8 +137,9 @@ pub async fn handle(
     let post = method == Method::POST;
     let known = match route {
         "status" | "key" | "home" | "items" | "item" | "episodes" | "history" => get,
-        "link" | "unlink" | "play" | "progress" | "played" => post,
+        "link" | "unlink" | "unlock" | "forget" | "play" | "progress" | "played" => post,
         r if r.starts_with("image/") || r.starts_with("hls/") || r.starts_with("subs/") => get,
+        r if r.starts_with("seerr/") => get || post,
         _ => false,
     };
     if !known {
@@ -153,7 +159,7 @@ pub async fn handle(
         ));
     };
     match route {
-        "status" => return Some(status(state, &email, &base)),
+        "status" => return Some(status(state, &email, &base).await),
         "key" => {
             let k = transport_key();
             return Some(json_response(
@@ -162,14 +168,23 @@ pub async fn handle(
             ));
         }
         "link" => return Some(link(state, &email, &base, body).await),
+        "unlock" => return Some(unlock(state, &email, &base, body).await),
+        "forget" => {
+            jf::delete_credentials(&state.store, &email);
+            return Some(json_response(200, json!({ "ok": true, "saved": "none" })));
+        }
+        "unlink" => return Some(unlink(state, &email).await),
         _ => {}
     }
-    let Some(lk) = current_link(state, &email, &base) else {
-        return Some(not_linked());
+    let lk = match ensure_link(state, &email, &base).await {
+        Ok(lk) => lk,
+        Err(r) => return Some(reauth_response(r)),
     };
+    if let Some(rest) = route.strip_prefix("seerr/") {
+        return Some(super::seerr::handle(state, &lk, method, rest, body, search).await);
+    }
     let body_json = || serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
     Some(match route {
-        "unlink" => unlink(state, &lk).await,
         "home" => home(state, &lk).await,
         "items" => items(state, &lk, search).await,
         "item" => item(state, &lk, search).await,
@@ -178,9 +193,9 @@ pub async fn handle(
         "play" => play(state, &lk, &body_json()).await,
         "progress" => progress(state, &lk, &body_json()).await,
         "played" => played(state, &lk, &body_json()).await,
-        r if r.starts_with("image/") => image(&lk, &r[6..], search).await,
+        r if r.starts_with("image/") => image(state, &lk, &r[6..], search).await,
         r if r.starts_with("hls/") => hls(state, &lk, &r[4..], search).await,
-        r => subtitles(&lk, &r[5..]).await,
+        r => subtitles(state, &lk, &r[5..]).await,
     })
 }
 
@@ -197,9 +212,16 @@ pub fn revoke_access(state: &AppState, email: &str) {
         .iter()
         .filter_map(|e| jf::get_link(&state.store, &state.keyring, e))
         .collect();
+    let sessions: Vec<seerr::Session> = [email, norm.as_str()]
+        .iter()
+        .filter_map(|e| seerr::get_session(&state.store, &state.keyring, e))
+        .collect();
     jf::revoke_access(&state.store, email);
     for lk in links {
         tokio::spawn(async move { logout_upstream(&lk).await });
+    }
+    for s in sessions {
+        tokio::spawn(async move { super::seerr::logout(&s).await });
     }
 }
 
@@ -214,15 +236,31 @@ fn current_link(state: &AppState, email: &str, base: &str) -> Option<Link> {
     Some(lk)
 }
 
-fn status(state: &AppState, email: &str, base: &str) -> Response {
-    let lk = current_link(state, email, base);
+/// `GET status`: whether the account is signed in, how its sign-in is saved,
+/// and whether Seerr is set up. With a password saved on the server, an
+/// expired sign-in is renewed here.
+async fn status(state: &AppState, email: &str, base: &str) -> Response {
+    let (linked, username, needs_passphrase) = match ensure_link(state, email, base).await {
+        Ok(l) => (true, Some(l.username), false),
+        Err(Reauth::PassphraseNeeded) => (
+            false,
+            jf::saved_sign_in(&state.store, email).map(|s| s.username),
+            true,
+        ),
+        Err(Reauth::SignInNeeded(_)) => (false, None, false),
+        Err(Reauth::Failed) => return upstream_failed(),
+    };
+    let saved = jf::saved_sign_in(&state.store, email).map(|s| s.mode.as_str());
     json_response(
         200,
         json!({
             "configured": true,
             "server": jf::display_host(base),
-            "linked": lk.is_some(),
-            "username": lk.map(|l| l.username),
+            "linked": linked,
+            "username": username,
+            "saved": saved.unwrap_or("none"),
+            "needsPassphrase": needs_passphrase,
+            "seerr": seerr::base_url().is_some(),
         }),
     )
 }
@@ -231,59 +269,92 @@ fn status(state: &AppState, email: &str, base: &str) -> Response {
 
 enum Up {
     Ok(Value),
-    SignedOut,
+    Reauth(Reauth),
     Failed,
 }
 
-/// One JSON call to Jellyfin as the linked user. A 401 drops the link.
+/// One JSON call to Jellyfin as the linked user. On a 401 the sign-in is
+/// renewed once ([`reauth`]) and the call retried.
 async fn call(state: &AppState, lk: &Link, method: Method, path: &str, body: Option<&Value>) -> Up {
-    let url = format!("{}{path}", lk.server_url);
-    let mut req = api_client()
-        .request(method, &url)
-        .header(
-            header::AUTHORIZATION,
-            jf::auth_header(&lk.device_id, Some(&lk.token)),
-        )
-        .header(header::ACCEPT, "application/json");
-    if let Some(b) = body {
-        req = req.json(b);
-    }
-    let resp = match req.send().await {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("[jellyfin] request failed: {}", e.without_url());
+    let mut cur = lk.clone();
+    for attempt in 0..2 {
+        let url = format!("{}{path}", cur.server_url);
+        let mut req = api_client()
+            .request(method.clone(), &url)
+            .header(
+                header::AUTHORIZATION,
+                jf::auth_header(&cur.device_id, Some(&cur.token)),
+            )
+            .header(header::ACCEPT, "application/json");
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        let resp = match req.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!("[jellyfin] request failed: {}", e.without_url());
+                return Up::Failed;
+            }
+        };
+        let status = resp.status();
+        if status == StatusCode::UNAUTHORIZED && attempt == 0 {
+            match reauth(state, &cur).await {
+                Ok(fresh) => {
+                    cur = fresh;
+                    continue;
+                }
+                Err(r) => return Up::Reauth(r),
+            }
+        }
+        if !status.is_success() {
+            tracing::warn!(
+                "[jellyfin] {} answered {status}",
+                path.split('?').next().unwrap_or("")
+            );
             return Up::Failed;
         }
-    };
-    let status = resp.status();
-    if status == StatusCode::UNAUTHORIZED {
-        tracing::info!(
-            "[jellyfin] token refused for {}; signing out",
-            jf::log_id(&lk.email)
-        );
-        jf::delete_link(&state.store, &lk.email, &lk.device_id);
-        // A newer sign-in replaced this one while the request was in flight:
-        // the user isn't signed out, this request just used the old token.
-        if jf::get_link(&state.store, &state.keyring, &lk.email).is_some() {
-            return Up::Failed;
+        if status == StatusCode::NO_CONTENT {
+            return Up::Ok(Value::Null);
         }
-        return Up::SignedOut;
+        return match resp.bytes().await {
+            Ok(b) if b.is_empty() => Up::Ok(Value::Null),
+            Ok(b) => serde_json::from_slice(&b).map(Up::Ok).unwrap_or(Up::Failed),
+            Err(_) => Up::Failed,
+        };
     }
-    if !status.is_success() {
-        tracing::warn!(
-            "[jellyfin] {} answered {status}",
-            path.split('?').next().unwrap_or("")
-        );
-        return Up::Failed;
+    Up::Failed
+}
+
+/// A GET for media (art, HLS, subtitles), with the same one-time renewal on
+/// 401 as [`call`]. `url` builds the address for a given sign-in, since the
+/// device id is part of HLS queries.
+async fn media_get(
+    state: &AppState,
+    lk: &Link,
+    client: &reqwest::Client,
+    url: impl Fn(&Link) -> String,
+) -> Result<reqwest::Response, Response> {
+    let mut cur = lk.clone();
+    for attempt in 0..2 {
+        let resp = client
+            .get(url(&cur))
+            .header(
+                header::AUTHORIZATION,
+                jf::auth_header(&cur.device_id, Some(&cur.token)),
+            )
+            .send()
+            .await
+            .map_err(|e| {
+                tracing::warn!("[jellyfin] media request failed: {}", e.without_url());
+                upstream_failed()
+            })?;
+        if resp.status() == StatusCode::UNAUTHORIZED && attempt == 0 {
+            cur = reauth(state, &cur).await.map_err(reauth_response)?;
+            continue;
+        }
+        return Ok(resp);
     }
-    if status == StatusCode::NO_CONTENT {
-        return Up::Ok(Value::Null);
-    }
-    match resp.bytes().await {
-        Ok(b) if b.is_empty() => Up::Ok(Value::Null),
-        Ok(b) => serde_json::from_slice(&b).map(Up::Ok).unwrap_or(Up::Failed),
-        Err(_) => Up::Failed,
-    }
+    Err(upstream_failed())
 }
 
 async fn get_json(state: &AppState, lk: &Link, path: &str) -> Up {
@@ -293,13 +364,174 @@ async fn get_json(state: &AppState, lk: &Link, path: &str) -> Up {
 /// Maps a failed call to the page's response.
 fn up_err(u: Up) -> Response {
     match u {
-        Up::SignedOut => err(
-            403,
-            "Your Jellyfin sign-in expired. Sign in again.",
-            "not_linked",
-        ),
+        Up::Reauth(r) => reauth_response(r),
         _ => upstream_failed(),
     }
+}
+
+// ── Renewing a sign-in ──────────────────────────────────────────────────────
+
+/// Why a sign-in couldn't be (re)made without the user.
+pub(super) enum Reauth {
+    /// Saved under a passphrase: the user enters it (`POST unlock`).
+    PassphraseNeeded,
+    /// Nothing saved, or the saved password no longer works.
+    SignInNeeded(&'static str),
+    /// Jellyfin didn't answer.
+    Failed,
+}
+
+pub(super) fn reauth_response(r: Reauth) -> Response {
+    match r {
+        Reauth::PassphraseNeeded => err(
+            403,
+            "Enter your passphrase to sign back in.",
+            "passphrase_needed",
+        ),
+        Reauth::SignInNeeded(msg) => err(403, msg, "not_linked"),
+        Reauth::Failed => upstream_failed(),
+    }
+}
+
+/// One lock per account, so parallel requests that all hit an expired
+/// session sign in once, not once each.
+pub(super) fn account_lock(email: &str) -> Arc<tokio::sync::Mutex<()>> {
+    static LOCKS: OnceLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+        OnceLock::new();
+    let mut map = LOCKS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if map.len() > 1000 {
+        map.retain(|_, l| Arc::strong_count(l) > 1);
+    }
+    map.entry(email.to_string()).or_default().clone()
+}
+
+/// Signs in again from the password saved on the server, if that's how the
+/// account saved it.
+async fn sign_in_from_saved(state: &AppState, email: &str, base: &str) -> Result<Link, Reauth> {
+    match jf::saved_sign_in(&state.store, email) {
+        Some(SavedSignIn {
+            mode: StoreMode::Server,
+            ..
+        }) => {
+            let Some((user, pass)) = jf::server_credentials(&state.store, &state.keyring, email)
+            else {
+                jf::delete_credentials(&state.store, email);
+                return Err(Reauth::SignInNeeded("Sign in to Jellyfin again."));
+            };
+            match sign_in(state, email, base, &user, &pass).await {
+                Ok(l) => Ok(l),
+                Err(LoginError::BadCredentials) => {
+                    jf::delete_credentials(&state.store, email);
+                    Err(Reauth::SignInNeeded(
+                        "Your saved Jellyfin password no longer works. Sign in again.",
+                    ))
+                }
+                Err(LoginError::Upstream) => Err(Reauth::Failed),
+            }
+        }
+        Some(SavedSignIn {
+            mode: StoreMode::Passphrase,
+            ..
+        }) => Err(Reauth::PassphraseNeeded),
+        _ => Err(Reauth::SignInNeeded("Sign in to Jellyfin.")),
+    }
+}
+
+/// After a 401 for `stale`: the sign-in another request already renewed, or
+/// a new one from the saved password.
+async fn reauth(state: &AppState, stale: &Link) -> Result<Link, Reauth> {
+    let lock = account_lock(&stale.email);
+    let _held = lock.lock().await;
+    if let Some(cur) = jf::get_link(&state.store, &state.keyring, &stale.email) {
+        if cur.token != stale.token {
+            return Ok(cur);
+        }
+    }
+    tracing::info!(
+        "[jellyfin] token refused for {}; renewing",
+        jf::log_id(&stale.email)
+    );
+    jf::delete_link(&state.store, &stale.email, &stale.device_id);
+    sign_in_from_saved(state, &stale.email, &stale.server_url).await
+}
+
+/// The account's sign-in, renewed from the saved password if it's gone.
+async fn ensure_link(state: &AppState, email: &str, base: &str) -> Result<Link, Reauth> {
+    if let Some(l) = current_link(state, email, base) {
+        return Ok(l);
+    }
+    let lock = account_lock(email);
+    let _held = lock.lock().await;
+    if let Some(l) = current_link(state, email, base) {
+        return Ok(l);
+    }
+    sign_in_from_saved(state, email, base).await
+}
+
+pub(super) enum LoginError {
+    BadCredentials,
+    Upstream,
+}
+
+/// Signs in to Jellyfin and, when it's set up, Seerr with a username and
+/// password, replacing (and revoking) any earlier sign-ins. Seerr failing
+/// doesn't fail the Jellyfin sign-in; the Requests tab tries again later.
+async fn sign_in(
+    state: &AppState,
+    email: &str,
+    base: &str,
+    username: &str,
+    password: &str,
+) -> Result<Link, LoginError> {
+    let device_id = jf::new_device_id();
+    let resp = api_client()
+        .post(format!("{base}/Users/AuthenticateByName"))
+        .header(header::AUTHORIZATION, jf::auth_header(&device_id, None))
+        .json(&json!({ "Username": username, "Pw": password }))
+        .send()
+        .await
+        .map_err(|e| {
+            tracing::warn!("[jellyfin] sign-in request failed: {}", e.without_url());
+            LoginError::Upstream
+        })?;
+    let code = resp.status();
+    if code == StatusCode::UNAUTHORIZED || code == StatusCode::FORBIDDEN {
+        return Err(LoginError::BadCredentials);
+    }
+    if !code.is_success() {
+        tracing::warn!("[jellyfin] sign-in answered {code}");
+        return Err(LoginError::Upstream);
+    }
+    let v = resp
+        .json::<Value>()
+        .await
+        .map_err(|_| LoginError::Upstream)?;
+    let token = v.get("AccessToken").and_then(Value::as_str).unwrap_or("");
+    let user_id = v.pointer("/User/Id").and_then(Value::as_str).unwrap_or("");
+    let name = v
+        .pointer("/User/Name")
+        .and_then(Value::as_str)
+        .unwrap_or(username);
+    if token.is_empty() || jf::normalize_item_id(user_id).is_none() {
+        return Err(LoginError::Upstream);
+    }
+    if let Some(old) = jf::get_link(&state.store, &state.keyring, email) {
+        tokio::spawn(async move { logout_upstream(&old).await });
+    }
+    let link = Link {
+        email: email.to_string(),
+        server_url: base.to_string(),
+        user_id: user_id.to_string(),
+        username: name.to_string(),
+        device_id,
+        token: token.to_string(),
+    };
+    jf::save_link(&state.store, &state.keyring, &link).map_err(|_| LoginError::Upstream)?;
+    super::seerr::sign_in(state, email, username, password).await;
+    Ok(link)
 }
 
 // ── Sign in / out ───────────────────────────────────────────────────────────
@@ -328,60 +560,84 @@ async fn link(state: &AppState, email: &str, base: &str, body: &[u8]) -> Respons
             "rate_limited",
         );
     }
-    let device_id = jf::new_device_id();
-    let resp = api_client()
-        .post(format!("{base}/Users/AuthenticateByName"))
-        .header(header::AUTHORIZATION, jf::auth_header(&device_id, None))
-        .json(&json!({ "Username": creds.username, "Pw": creds.password }))
-        .send()
-        .await;
-    drop(creds);
-    let resp = match resp {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("[jellyfin] sign-in request failed: {}", e.without_url());
-            return upstream_failed();
+    let lock = account_lock(email);
+    let _held = lock.lock().await;
+    match sign_in(state, email, base, &creds.username, &creds.password).await {
+        Ok(_) => {}
+        Err(LoginError::BadCredentials) => {
+            return err(403, "Wrong username or password.", "bad_credentials")
         }
+        Err(LoginError::Upstream) => return upstream_failed(),
+    }
+    // Save (or forget) the password as the user chose. Passphrase mode runs
+    // Argon2id, so it goes off the async runtime.
+    let (store, keyring, who) = (
+        state.store.clone(),
+        state.keyring.clone(),
+        email.to_string(),
+    );
+    let saved = tokio::task::spawn_blocking(move || {
+        jf::save_credentials(&store, &keyring, &who, &creds).is_ok()
+    })
+    .await
+    .unwrap_or(false);
+    if !saved {
+        return err(500, "Signed in, but couldn't save the sign-in.", "storage");
+    }
+    drop(_held);
+    status(state, email, base).await
+}
+
+/// `POST unlock`: the passphrase (encrypted like a sign-in) opens the saved
+/// password, and the server signs in to Jellyfin and Seerr with it.
+async fn unlock(state: &AppState, email: &str, base: &str, body: &[u8]) -> Response {
+    let Ok(v) = serde_json::from_slice::<Value>(body) else {
+        return err(400, "bad request", "invalid");
     };
-    let code = resp.status();
-    if code == StatusCode::UNAUTHORIZED || code == StatusCode::FORBIDDEN {
-        return err(403, "Wrong username or password.", "bad_credentials");
-    }
-    if !code.is_success() {
-        tracing::warn!("[jellyfin] sign-in answered {code}");
-        return upstream_failed();
-    }
-    let Ok(v) = resp.json::<Value>().await else {
-        return upstream_failed();
+    let passphrase = match transport_key().open_passphrase(&v, now_ms()) {
+        Ok(p) => p,
+        Err(HandoffError::WrongKey) => {
+            return err(409, "The server's key changed. Try again.", "key_changed")
+        }
+        Err(HandoffError::Invalid) => return err(400, "Enter your passphrase.", "invalid"),
     };
-    let token = v.get("AccessToken").and_then(Value::as_str).unwrap_or("");
-    let user_id = v.pointer("/User/Id").and_then(Value::as_str).unwrap_or("");
-    let username = v
-        .pointer("/User/Name")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if token.is_empty() || jf::normalize_item_id(user_id).is_none() {
-        return upstream_failed();
+    if !super::music::allow(email, "jellyfin-unlock", 8, Duration::from_secs(600)) {
+        return err(
+            429,
+            "Too many attempts. Wait a few minutes.",
+            "rate_limited",
+        );
     }
-    // Replacing an older sign-in: revoke its token.
-    if let Some(old) = jf::get_link(&state.store, &state.keyring, email) {
-        tokio::spawn(async move { logout_upstream(&old).await });
-    }
-    let new = Link {
-        email: email.to_string(),
-        server_url: base.to_string(),
-        user_id: user_id.to_string(),
-        username: username.to_string(),
-        device_id,
-        token: token.to_string(),
+    let (store, who) = (state.store.clone(), email.to_string());
+    let opened =
+        tokio::task::spawn_blocking(move || jf::unlock_credentials(&store, &who, &passphrase))
+            .await;
+    let (user, pass) = match opened {
+        Ok(Ok(c)) => c,
+        Ok(Err(jf::UnlockError::Wrong)) => {
+            return err(403, "That passphrase isn't right.", "bad_passphrase")
+        }
+        Ok(Err(jf::UnlockError::Missing)) => {
+            return err(409, "Nothing is saved with a passphrase.", "not_saved")
+        }
+        Err(_) => return err(500, "Something went wrong.", "internal"),
     };
-    if jf::save_link(&state.store, &state.keyring, &new).is_err() {
-        return err(500, "Couldn't save the sign-in.", "storage");
+    let lock = account_lock(email);
+    let held = lock.lock().await;
+    match sign_in(state, email, base, &user, &pass).await {
+        Ok(_) => {}
+        Err(LoginError::BadCredentials) => {
+            jf::delete_credentials(&state.store, email);
+            return err(
+                403,
+                "Your saved Jellyfin password no longer works. Sign in again.",
+                "not_linked",
+            );
+        }
+        Err(LoginError::Upstream) => return upstream_failed(),
     }
-    json_response(
-        200,
-        json!({ "configured": true, "server": jf::display_host(base), "linked": true, "username": username }),
-    )
+    drop(held);
+    status(state, email, base).await
 }
 
 async fn logout_upstream(lk: &Link) {
@@ -395,9 +651,27 @@ async fn logout_upstream(lk: &Link) {
         .await;
 }
 
-async fn unlink(state: &AppState, lk: &Link) -> Response {
-    logout_upstream(lk).await;
-    jf::delete_link(&state.store, &lk.email, &lk.device_id);
+/// `POST unlink`: signs out of Jellyfin and Seerr (revoking both upstream)
+/// and forgets any saved password.
+async fn unlink(state: &AppState, email: &str) -> Response {
+    // Forget the saved password first, under the account lock, so a request
+    // still in flight can't sign back in from it after the sign-out.
+    let lock = account_lock(email);
+    let held = lock.lock().await;
+    jf::delete_credentials(&state.store, email);
+    let link = jf::get_link(&state.store, &state.keyring, email);
+    if let Some(lk) = &link {
+        jf::delete_link(&state.store, email, &lk.device_id);
+    }
+    let session = seerr::get_session(&state.store, &state.keyring, email);
+    seerr::delete_session(&state.store, email, None);
+    drop(held);
+    if let Some(lk) = link {
+        logout_upstream(&lk).await;
+    }
+    if let Some(s) = session {
+        super::seerr::logout(&s).await;
+    }
     json_response(200, json!({ "ok": true }))
 }
 
@@ -542,7 +816,7 @@ async fn history(state: &AppState, lk: &Link, search: &str) -> Response {
     }
 }
 
-async fn image(lk: &Link, rest: &str, search: &str) -> Response {
+async fn image(state: &AppState, lk: &Link, rest: &str, search: &str) -> Response {
     let Some((id, kind)) = rest.split_once('/') else {
         return err(400, "bad image", "invalid");
     };
@@ -556,20 +830,16 @@ async fn image(lk: &Link, rest: &str, search: &str) -> Response {
         .parse::<u32>()
         .unwrap_or(400)
         .clamp(80, 1920);
-    let url = format!(
-        "{}/Items/{id}/Images/{kind}?maxWidth={w}&quality=88",
-        lk.server_url
-    );
-    let resp = api_client()
-        .get(url)
-        .header(
-            header::AUTHORIZATION,
-            jf::auth_header(&lk.device_id, Some(&lk.token)),
+    let resp = match media_get(state, lk, api_client(), |l| {
+        format!(
+            "{}/Items/{id}/Images/{kind}?maxWidth={w}&quality=88",
+            l.server_url
         )
-        .send()
-        .await;
-    let Ok(resp) = resp else {
-        return upstream_failed();
+    })
+    .await
+    {
+        Ok(r) => r,
+        Err(resp) => return resp,
     };
     if resp.status() == StatusCode::NOT_FOUND {
         return err(404, "no image", "not_found");
@@ -748,30 +1018,18 @@ async fn hls(state: &AppState, lk: &Link, rest: &str, search: &str) -> Response 
     let (Some(id), true) = (jf::normalize_item_id(id), jf::hls_path_ok(file)) else {
         return err(404, "not found", "not_found");
     };
-    let url = format!(
-        "{}/videos/{id}/{file}?{}",
-        lk.server_url,
-        jf::sanitize_hls_query(search, &lk.device_id)
-    );
-    let resp = media_client()
-        .get(url)
-        .header(
-            header::AUTHORIZATION,
-            jf::auth_header(&lk.device_id, Some(&lk.token)),
+    let resp = match media_get(state, lk, media_client(), |l| {
+        format!(
+            "{}/videos/{id}/{file}?{}",
+            l.server_url,
+            jf::sanitize_hls_query(search, &l.device_id)
         )
-        .send()
-        .await;
-    let resp = match resp {
+    })
+    .await
+    {
         Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("[jellyfin] stream request failed: {}", e.without_url());
-            return upstream_failed();
-        }
+        Err(resp) => return resp,
     };
-    if resp.status() == StatusCode::UNAUTHORIZED {
-        jf::delete_link(&state.store, &lk.email, &lk.device_id);
-        return not_linked();
-    }
     if !resp.status().is_success() {
         tracing::warn!("[jellyfin] stream answered {}", resp.status());
         return upstream_failed();
@@ -811,7 +1069,7 @@ async fn hls(state: &AppState, lk: &Link, rest: &str, search: &str) -> Response 
         .unwrap_or_default()
 }
 
-async fn subtitles(lk: &Link, rest: &str) -> Response {
+async fn subtitles(state: &AppState, lk: &Link, rest: &str) -> Response {
     let parts: Vec<&str> = rest.split('/').collect();
     let [id, source, file] = parts.as_slice() else {
         return err(404, "not found", "not_found");
@@ -827,20 +1085,16 @@ async fn subtitles(lk: &Link, rest: &str) -> Response {
     ) else {
         return err(404, "not found", "not_found");
     };
-    let url = format!(
-        "{}/Videos/{id}/{source}/Subtitles/{index}/0/Stream.vtt",
-        lk.server_url
-    );
-    let resp = api_client()
-        .get(url)
-        .header(
-            header::AUTHORIZATION,
-            jf::auth_header(&lk.device_id, Some(&lk.token)),
+    let resp = match media_get(state, lk, api_client(), |l| {
+        format!(
+            "{}/Videos/{id}/{source}/Subtitles/{index}/0/Stream.vtt",
+            l.server_url
         )
-        .send()
-        .await;
-    let Ok(resp) = resp else {
-        return upstream_failed();
+    })
+    .await
+    {
+        Ok(r) => r,
+        Err(resp) => return resp,
     };
     if !resp.status().is_success()
         || resp

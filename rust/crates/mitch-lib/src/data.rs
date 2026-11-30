@@ -674,6 +674,22 @@ impl DataStore {
                         granted_by_email TEXT NOT NULL,
                         granted_at INTEGER NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS jellyfin_credentials (
+                        email TEXT PRIMARY KEY,
+                        mode TEXT NOT NULL,
+                        username TEXT NOT NULL,
+                        cred_id TEXT NOT NULL,
+                        sealed BLOB NOT NULL,
+                        kdf_salt BLOB NOT NULL,
+                        updated_at INTEGER NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS seerr_sessions (
+                        email TEXT PRIMARY KEY,
+                        ctx_id TEXT NOT NULL,
+                        session_sealed BLOB NOT NULL,
+                        seerr_user_id INTEGER NOT NULL,
+                        created_at INTEGER NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS jellyfin_accounts (
                         email TEXT PRIMARY KEY,
                         server_url TEXT NOT NULL,

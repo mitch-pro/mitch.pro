@@ -69,6 +69,7 @@ pub mod reserved_usernames;
 pub mod revoked;
 pub mod school;
 pub mod seasons;
+pub mod seerr;
 pub mod shop;
 pub mod site_content;
 mod site_content_seed;

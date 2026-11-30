@@ -17,13 +17,16 @@
 //! for that user, and the Jellyfin access token sealed with the master key
 //! (`KeyRing::seal`, purpose [`TOKEN_PURPOSE`], context = the row's device id,
 //! so the row can follow an email change and a token can't be moved to another
-//! row). The Jellyfin password is never stored: it is used once to sign in and
-//! dropped. Watch history and resume points live in Jellyfin itself; this site
-//! keeps no record of what anyone watches.
+//! row). The username and password are kept as the user chose ([`StoreMode`],
+//! `jellyfin_credentials`): sealed with the master key like saves, encrypted
+//! under a key from their passphrase, or not at all. Watch history and resume
+//! points live in Jellyfin itself; this site keeps no record of what anyone
+//! watches.
 //!
 //! # Credential handoff
 //!
-//! The browser encrypts `{username, password, ts}` to this process's
+//! The browser encrypts `{username, password, store, passphrase?, ts}` to this
+//! process's
 //! [`TransportKey`] (ECDH P-256 → HKDF-SHA256 → AES-256-GCM, all WebCrypto
 //! primitives) before sending it, so the password is only readable inside the
 //! app server: not in the TLS-terminating proxy, request logs, or anything
@@ -136,8 +139,9 @@ pub fn grant_access(store: &DataStore, email: &str, by: &str) -> rusqlite::Resul
     Ok(())
 }
 
-/// Revokes access and deletes the account's stored sign-in, whether or not
-/// its token can be decrypted. The caller revokes the token at Jellyfin.
+/// Revokes access and deletes the account's stored sign-in, saved credentials
+/// and Seerr session, whether or not they can be decrypted. The caller revokes
+/// the tokens upstream.
 pub fn revoke_access(store: &DataStore, email: &str) {
     let norm = crate::auth::normalize_email(email);
     let conn = store.conn();
@@ -145,10 +149,16 @@ pub fn revoke_access(store: &DataStore, email: &str) {
         "DELETE FROM jellyfin_access WHERE email = ?1",
         rusqlite::params![norm],
     );
-    let _ = conn.execute(
-        "DELETE FROM jellyfin_accounts WHERE email = ?1 OR email = ?2",
-        rusqlite::params![norm, email],
-    );
+    for table in [
+        "jellyfin_accounts",
+        "jellyfin_credentials",
+        "seerr_sessions",
+    ] {
+        let _ = conn.execute(
+            &format!("DELETE FROM {table} WHERE email = ?1 OR email = ?2"),
+            rusqlite::params![norm, email],
+        );
+    }
 }
 
 // ── Linked accounts ─────────────────────────────────────────────────────────
@@ -234,6 +244,185 @@ pub fn delete_link(store: &DataStore, email: &str, device_id: &str) {
 /// transcodes by device id, so each link gets its own.
 pub fn new_device_id() -> String {
     format!("mitchpro-{}", crate::crypto::random_bytes_hex(16))
+}
+
+// ── Saved sign-in (username and password) ───────────────────────────────────
+
+/// `KeyRing` purpose for credentials saved under [`StoreMode::Server`].
+pub const CREDS_PURPOSE: &str = "jellyfin-credentials-v1";
+const PASSPHRASE_AAD: &str = "jellyfin-credentials-passphrase-v1";
+
+/// What is saved for an account: the mode and the Jellyfin username (not
+/// secret; shown on the unlock form). The password is only in the sealed blob.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SavedSignIn {
+    pub mode: StoreMode,
+    pub username: String,
+}
+
+/// Why saved credentials couldn't be opened with a passphrase.
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnlockError {
+    /// Nothing saved under a passphrase.
+    Missing,
+    /// Wrong passphrase (or tampered data).
+    Wrong,
+}
+
+/// 32-byte key from a passphrase: Argon2id with the crate's defaults
+/// (19 MiB, 2 passes), so a stolen database is slow to brute-force.
+fn passphrase_key(passphrase: &str, salt: &[u8]) -> Option<[u8; 32]> {
+    let mut out = [0u8; 32];
+    argon2::Argon2::default()
+        .hash_password_into(passphrase.as_bytes(), salt, &mut out)
+        .ok()?;
+    Some(out)
+}
+
+/// Saves (or, for [`StoreMode::None`], removes) the account's credentials.
+/// Server mode seals them with the master key, the same key and format as
+/// saves (`KeyRing::seal`, purpose [`CREDS_PURPOSE`], context = a random id in
+/// the row). Passphrase mode encrypts them with AES-256-GCM under
+/// [`passphrase_key`] and a fresh salt; the passphrase itself is not kept.
+pub fn save_credentials(
+    store: &DataStore,
+    keyring: &KeyRing,
+    email: &str,
+    creds: &Credentials,
+) -> rusqlite::Result<()> {
+    let plain =
+        serde_json::json!({ "username": creds.username, "password": creds.password }).to_string();
+    let cred_id = crate::crypto::random_bytes_hex(16);
+    let (sealed, salt): (Vec<u8>, Vec<u8>) = match creds.store {
+        StoreMode::None => {
+            delete_credentials(store, email);
+            return Ok(());
+        }
+        StoreMode::Server => (
+            keyring.seal(CREDS_PURPOSE, &cred_id, plain.as_bytes()),
+            Vec::new(),
+        ),
+        StoreMode::Passphrase => {
+            let salt = crate::crypto::random_bytes(16);
+            let key = creds
+                .passphrase
+                .as_deref()
+                .and_then(|p| passphrase_key(p, &salt))
+                .ok_or(rusqlite::Error::InvalidQuery)?;
+            let nonce: [u8; 12] = rand::random();
+            let aad = format!("{PASSPHRASE_AAD}:{cred_id}");
+            let ct = Aes256Gcm::new(GenericArray::from_slice(&key))
+                .encrypt(
+                    GenericArray::from_slice(&nonce),
+                    Payload {
+                        msg: plain.as_bytes(),
+                        aad: aad.as_bytes(),
+                    },
+                )
+                .map_err(|_| rusqlite::Error::InvalidQuery)?;
+            let mut blob = nonce.to_vec();
+            blob.extend_from_slice(&ct);
+            (blob, salt)
+        }
+    };
+    store.conn().execute(
+        "INSERT INTO jellyfin_credentials (email, mode, username, cred_id, sealed, kdf_salt, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(email) DO UPDATE SET mode = ?2, username = ?3, cred_id = ?4, sealed = ?5,
+           kdf_salt = ?6, updated_at = ?7",
+        rusqlite::params![
+            email,
+            creds.store.as_str(),
+            creds.username,
+            cred_id,
+            sealed,
+            salt,
+            now_millis()
+        ],
+    )?;
+    Ok(())
+}
+
+/// The account's saved sign-in, if any.
+pub fn saved_sign_in(store: &DataStore, email: &str) -> Option<SavedSignIn> {
+    let (mode, username): (String, String) = store
+        .conn()
+        .query_row(
+            "SELECT mode, username FROM jellyfin_credentials WHERE email = ?1",
+            rusqlite::params![email],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()?;
+    Some(SavedSignIn {
+        mode: StoreMode::parse(&mode)?,
+        username,
+    })
+}
+
+fn credentials_row(store: &DataStore, email: &str) -> Option<(String, String, Vec<u8>, Vec<u8>)> {
+    store
+        .conn()
+        .query_row(
+            "SELECT mode, cred_id, sealed, kdf_salt FROM jellyfin_credentials WHERE email = ?1",
+            rusqlite::params![email],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
+        .ok()
+}
+
+fn parse_plain(plain: &[u8]) -> Option<(String, String)> {
+    let v: Value = serde_json::from_slice(plain).ok()?;
+    Some((
+        v.get("username")?.as_str()?.to_string(),
+        v.get("password")?.as_str()?.to_string(),
+    ))
+}
+
+/// `(username, password)` saved under [`StoreMode::Server`]; `None` for any
+/// other mode or if they can't be decrypted.
+pub fn server_credentials(
+    store: &DataStore,
+    keyring: &KeyRing,
+    email: &str,
+) -> Option<(String, String)> {
+    let (mode, cred_id, sealed, _) = credentials_row(store, email)?;
+    if mode != StoreMode::Server.as_str() {
+        return None;
+    }
+    parse_plain(&keyring.open(CREDS_PURPOSE, &cred_id, &sealed).ok()?)
+}
+
+/// `(username, password)` saved under [`StoreMode::Passphrase`], opened with
+/// `passphrase`. Slow on purpose (Argon2id); run it off the async runtime.
+pub fn unlock_credentials(
+    store: &DataStore,
+    email: &str,
+    passphrase: &str,
+) -> Result<(String, String), UnlockError> {
+    let (mode, cred_id, blob, salt) = credentials_row(store, email).ok_or(UnlockError::Missing)?;
+    if mode != StoreMode::Passphrase.as_str() || blob.len() < 12 + 16 {
+        return Err(UnlockError::Missing);
+    }
+    let key = passphrase_key(passphrase, &salt).ok_or(UnlockError::Wrong)?;
+    let aad = format!("{PASSPHRASE_AAD}:{cred_id}");
+    let plain = Aes256Gcm::new(GenericArray::from_slice(&key))
+        .decrypt(
+            GenericArray::from_slice(&blob[..12]),
+            Payload {
+                msg: &blob[12..],
+                aad: aad.as_bytes(),
+            },
+        )
+        .map_err(|_| UnlockError::Wrong)?;
+    parse_plain(&plain).ok_or(UnlockError::Wrong)
+}
+
+/// Forgets the account's saved credentials.
+pub fn delete_credentials(store: &DataStore, email: &str) {
+    let _ = store.conn().execute(
+        "DELETE FROM jellyfin_credentials WHERE email = ?1",
+        rusqlite::params![email],
+    );
 }
 
 // ── Credential handoff (browser → this process) ─────────────────────────────
@@ -895,6 +1084,78 @@ mod tests {
         ));
         std::fs::create_dir_all(base.join("data")).unwrap();
         DataStore::open(&base, &base.join("data")).unwrap()
+    }
+
+    fn creds(store: StoreMode, passphrase: Option<&str>) -> Credentials {
+        Credentials {
+            username: "alice".into(),
+            password: "hunter22".into(),
+            store,
+            passphrase: passphrase.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn saved_credentials_in_each_mode() {
+        let store = temp_store("creds");
+        let kr = KeyRing::for_tests([7u8; 32]);
+        let raw = |s: &DataStore| -> Vec<u8> {
+            s.conn()
+                .query_row(
+                    "SELECT sealed FROM jellyfin_credentials WHERE email = 'test1@example.com'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap()
+        };
+        let e = "test1@example.com";
+        // Server mode: readable with the master key only.
+        save_credentials(&store, &kr, e, &creds(StoreMode::Server, None)).unwrap();
+        assert_eq!(
+            saved_sign_in(&store, e),
+            Some(SavedSignIn {
+                mode: StoreMode::Server,
+                username: "alice".into()
+            })
+        );
+        assert!(!raw(&store).windows(8).any(|w| w == b"hunter22"));
+        assert_eq!(
+            server_credentials(&store, &kr, e),
+            Some(("alice".into(), "hunter22".into()))
+        );
+        assert_eq!(
+            server_credentials(&store, &KeyRing::for_tests([9u8; 32]), e),
+            None
+        );
+        assert_eq!(
+            unlock_credentials(&store, e, "whatever1"),
+            Err(UnlockError::Missing)
+        );
+        // Passphrase mode: the master key can't read it; the passphrase can.
+        save_credentials(
+            &store,
+            &kr,
+            e,
+            &creds(StoreMode::Passphrase, Some("correct horse")),
+        )
+        .unwrap();
+        assert!(!raw(&store).windows(8).any(|w| w == b"hunter22"));
+        assert_eq!(server_credentials(&store, &kr, e), None);
+        assert_eq!(
+            unlock_credentials(&store, e, "wrong horse"),
+            Err(UnlockError::Wrong)
+        );
+        assert_eq!(
+            unlock_credentials(&store, e, "correct horse"),
+            Ok(("alice".into(), "hunter22".into()))
+        );
+        // None: nothing kept.
+        save_credentials(&store, &kr, e, &creds(StoreMode::None, None)).unwrap();
+        assert_eq!(saved_sign_in(&store, e), None);
+        // Revoking access removes saved credentials too.
+        save_credentials(&store, &kr, e, &creds(StoreMode::Server, None)).unwrap();
+        revoke_access(&store, e);
+        assert_eq!(saved_sign_in(&store, e), None);
     }
 
     #[test]
