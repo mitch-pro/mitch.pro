@@ -270,13 +270,15 @@ pub enum UnlockError {
 }
 
 /// 32-byte key from a passphrase: Argon2id with the crate's defaults
-/// (19 MiB, 2 passes), so a stolen database is slow to brute-force.
+/// (19 MiB, 2 passes, 32-byte output), so a stolen database is slow to
+/// brute-force. Same salt and passphrase always give the same key.
 fn passphrase_key(passphrase: &str, salt: &[u8]) -> Option<[u8; 32]> {
-    let mut out = [0u8; 32];
-    argon2::Argon2::default()
-        .hash_password_into(passphrase.as_bytes(), salt, &mut out)
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let salt = SaltString::encode_b64(salt).ok()?;
+    let hash = argon2::Argon2::default()
+        .hash_password(passphrase.as_bytes(), &salt)
         .ok()?;
-    Some(out)
+    hash.hash?.as_bytes().try_into().ok()
 }
 
 /// Saves (or, for [`StoreMode::None`], removes) the account's credentials.
@@ -575,10 +577,12 @@ impl TransportKey {
             .unwrap_or("")
             .trim()
             .to_string();
+        // A missing password is refused, never defaulted. An empty one the
+        // user typed is passed on: Jellyfin allows accounts without one.
         let password = v
             .get("password")
             .and_then(Value::as_str)
-            .unwrap_or("")
+            .ok_or(HandoffError::Invalid)?
             .to_string();
         if username.is_empty() || username.len() > 256 || password.len() > 1024 {
             return Err(HandoffError::Invalid);
@@ -1270,6 +1274,12 @@ mod tests {
         );
         assert_eq!(
             k.open_credentials(&bad_mode, now),
+            Err(HandoffError::Invalid)
+        );
+        let no_password =
+            k.seal_for_tests(json!({"username": "bob", "ts": now}).to_string().as_bytes());
+        assert_eq!(
+            k.open_credentials(&no_password, now),
             Err(HandoffError::Invalid)
         );
         // Too old.

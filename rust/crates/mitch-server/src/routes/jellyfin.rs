@@ -327,13 +327,14 @@ async fn call(state: &AppState, lk: &Link, method: Method, path: &str, body: Opt
 
 /// A GET for media (art, HLS, subtitles), with the same one-time renewal on
 /// 401 as [`call`]. `url` builds the address for a given sign-in, since the
-/// device id is part of HLS queries.
+/// device id is part of HLS queries. The error is the page's response, boxed
+/// (a `Response` is large).
 async fn media_get(
     state: &AppState,
     lk: &Link,
     client: &reqwest::Client,
     url: impl Fn(&Link) -> String,
-) -> Result<reqwest::Response, Response> {
+) -> Result<reqwest::Response, Box<Response>> {
     let mut cur = lk.clone();
     for attempt in 0..2 {
         let resp = client
@@ -346,15 +347,17 @@ async fn media_get(
             .await
             .map_err(|e| {
                 tracing::warn!("[jellyfin] media request failed: {}", e.without_url());
-                upstream_failed()
+                Box::new(upstream_failed())
             })?;
         if resp.status() == StatusCode::UNAUTHORIZED && attempt == 0 {
-            cur = reauth(state, &cur).await.map_err(reauth_response)?;
+            cur = reauth(state, &cur)
+                .await
+                .map_err(|r| Box::new(reauth_response(r)))?;
             continue;
         }
         return Ok(resp);
     }
-    Err(upstream_failed())
+    Err(Box::new(upstream_failed()))
 }
 
 async fn get_json(state: &AppState, lk: &Link, path: &str) -> Up {
@@ -839,7 +842,7 @@ async fn image(state: &AppState, lk: &Link, rest: &str, search: &str) -> Respons
     .await
     {
         Ok(r) => r,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     if resp.status() == StatusCode::NOT_FOUND {
         return err(404, "no image", "not_found");
@@ -1028,7 +1031,7 @@ async fn hls(state: &AppState, lk: &Link, rest: &str, search: &str) -> Response 
     .await
     {
         Ok(r) => r,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     if !resp.status().is_success() {
         tracing::warn!("[jellyfin] stream answered {}", resp.status());
@@ -1094,7 +1097,7 @@ async fn subtitles(state: &AppState, lk: &Link, rest: &str) -> Response {
     .await
     {
         Ok(r) => r,
-        Err(resp) => return resp,
+        Err(resp) => return *resp,
     };
     if !resp.status().is_success()
         || resp

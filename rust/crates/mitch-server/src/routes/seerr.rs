@@ -138,7 +138,7 @@ async fn session(
     state: &AppState,
     lk: &Link,
     stale: Option<&Session>,
-) -> Result<Session, Response> {
+) -> Result<Session, Box<Response>> {
     let lock = account_lock(&lk.email);
     let _held = lock.lock().await;
     let current = seerr::get_session(&state.store, &state.keyring, &lk.email);
@@ -157,27 +157,27 @@ async fn session(
         Some(SavedSignIn {
             mode: StoreMode::Passphrase,
             ..
-        }) => return Err(reauth_response(Reauth::PassphraseNeeded)),
+        }) => return Err(Box::new(reauth_response(Reauth::PassphraseNeeded))),
         _ => None,
     }) else {
-        return Err(reauth_response(Reauth::SignInNeeded(
+        return Err(Box::new(reauth_response(Reauth::SignInNeeded(
             "Sign in again to use requests.",
-        )));
+        ))));
     };
     let Some(base) = seerr::base_url() else {
-        return Err(seerr_failed());
+        return Err(Box::new(seerr_failed()));
     };
     match login(&base, &user, &pass).await {
         Ok((cookie, uid)) => {
             seerr::save_session(&state.store, &state.keyring, &lk.email, &cookie, uid)
-                .map_err(|_| seerr_failed())
+                .map_err(|_| Box::new(seerr_failed()))
         }
-        Err(401 | 403) => Err(err(
+        Err(401 | 403) => Err(Box::new(err(
             403,
             "Seerr didn't accept your Jellyfin account. Ask the owner to allow it in Seerr.",
             "seerr_refused",
-        )),
-        Err(_) => Err(seerr_failed()),
+        ))),
+        Err(_) => Err(Box::new(seerr_failed())),
     }
 }
 
@@ -190,7 +190,7 @@ async fn call(
     method: Method,
     path: &str,
     body: Option<&Value>,
-) -> Result<(Session, Value), Response> {
+) -> Result<(Session, Value), Box<Response>> {
     let mut sess = session(state, lk, None).await?;
     for attempt in 0..2 {
         let mut req = api_client()
@@ -205,14 +205,14 @@ async fn call(
         }
         let resp = req.send().await.map_err(|e| {
             tracing::warn!("[seerr] request failed: {}", e.without_url());
-            seerr_failed()
+            Box::new(seerr_failed())
         })?;
         let code = resp.status();
         if code == StatusCode::UNAUTHORIZED && attempt == 0 {
             sess = session(state, lk, Some(&sess)).await?;
             continue;
         }
-        let bytes = resp.bytes().await.map_err(|_| seerr_failed())?;
+        let bytes = resp.bytes().await.map_err(|_| Box::new(seerr_failed()))?;
         let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
         if !code.is_success() {
             let msg = v
@@ -225,11 +225,11 @@ async fn call(
                 path.split('?').next().unwrap_or("")
             );
             let status = if code.is_client_error() { 400 } else { 502 };
-            return Err(err(status, msg, "seerr_refused"));
+            return Err(Box::new(err(status, msg, "seerr_refused")));
         }
         return Ok((sess, v));
     }
-    Err(seerr_failed())
+    Err(Box::new(seerr_failed()))
 }
 
 fn page_of(search: &str) -> u32 {
@@ -242,7 +242,7 @@ async fn discover(state: &AppState, lk: &Link, base: &str, search: &str) -> Resp
     let path = format!("/discover/trending?page={}", page_of(search));
     match call(state, lk, base, Method::GET, &path, None).await {
         Ok((_, v)) => json_response(200, seerr::slim_page(&v)),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -262,7 +262,7 @@ async fn search_media(state: &AppState, lk: &Link, base: &str, search: &str) -> 
     );
     match call(state, lk, base, Method::GET, &path, None).await {
         Ok((_, v)) => json_response(200, seerr::slim_page(&v)),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -283,7 +283,7 @@ async fn media(state: &AppState, lk: &Link, base: &str, search: &str) -> Respons
     };
     match call(state, lk, base, Method::GET, &format!("/{kind}/{id}"), None).await {
         Ok((_, v)) => json_response(200, seerr::slim_details(kind, &v)),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -292,7 +292,7 @@ async fn requests(state: &AppState, lk: &Link, base: &str, search: &str) -> Resp
     // requestedBy is filled in once the session (and so the Seerr user id) is known.
     let sess = match session(state, lk, None).await {
         Ok(s) => s,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let path = format!(
         "/request?take={REQUESTS_PAGE}&skip={skip}&filter=all&sort=added&requestedBy={}",
@@ -300,7 +300,7 @@ async fn requests(state: &AppState, lk: &Link, base: &str, search: &str) -> Resp
     );
     let v = match call(state, lk, base, Method::GET, &path, None).await {
         Ok((_, v)) => v,
-        Err(r) => return r,
+        Err(r) => return *r,
     };
     let mut rows: Vec<Value> = v
         .get("results")
@@ -370,7 +370,7 @@ async fn request(state: &AppState, lk: &Link, base: &str, body: &Value) -> Respo
     }
     match call(state, lk, base, Method::POST, "/request", Some(&req)).await {
         Ok((_, v)) => json_response(200, json!({ "request": seerr::slim_request(&v) })),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
@@ -393,7 +393,7 @@ async fn cancel(state: &AppState, lk: &Link, base: &str, body: &Value) -> Respon
     .await
     {
         Ok(_) => json_response(200, json!({ "ok": true })),
-        Err(r) => r,
+        Err(r) => *r,
     }
 }
 
