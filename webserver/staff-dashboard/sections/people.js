@@ -1,5 +1,5 @@
 /* People: staff roles, testers, blog contributors, notifications and (owner only)
-   sign-in registrations. */
+   Jellyfin access and sign-in registrations. */
 (function () {
   'use strict';
   var SD = window.SD, h = SD.h, ui = SD.ui;
@@ -150,6 +150,8 @@
         addExtra: function (v) { return { rootLxc: v.rootLxc }; },
         confirmAdd: 'This gives site-wide administrative access immediately. Continue?' }),
       roleList({ access: 'admin', title: 'Beta testers', noun: 'testers', url: '/api/admin/testers', empty: 'No testers.', items: function (d) { return emails(d.testers); } }),
+      roleList({ access: 'owner', title: 'Jellyfin access', desc: 'Who can use the Jellyfin page. Owners always can. Removing someone also signs them out of Jellyfin.', noun: 'Jellyfin access', url: '/api/admin/jellyfin-access', empty: 'Nobody yet.',
+        items: function (d) { return (d.accounts || []).map(function (a) { return { email: a.email }; }); } }),
       roleList({ access: 'admin', title: 'Blog contributors', noun: 'blog contributors', url: '/api/admin/blog-contributors', empty: 'No contributors.', items: function (d) { return emails(d.contributors); } }),
       shortcuts(),
     ]);

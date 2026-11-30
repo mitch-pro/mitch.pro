@@ -38,6 +38,7 @@ const TABLES: &[(&str, &str)] = &[
     ("reserved_usernames", "holder_email"),
     // Its sealed token is bound to the device id, not the email.
     ("jellyfin_accounts", "email"),
+    ("jellyfin_access", "email"),
 ];
 
 /// Moves the rows listed in [`TABLES`] from `old_norm` to `new_norm`.

@@ -27,8 +27,9 @@
 //! | `POST progress` | `{event: start\|progress\|stop, ...}`: reports playback to Jellyfin |
 //! | `POST played` | `{id, played}`: marks watched / unwatched |
 //!
-//! Every endpoint needs a site login; everything but `status`, `key` and
-//! `link` also needs a Jellyfin sign-in. If Jellyfin answers 401 (token
+//! Every endpoint needs a site login and Jellyfin access granted by the owner
+//! (`mitch_lib::jellyfin::has_access`; 404 without it, like the page).
+//! Everything but `status`, `key` and `link` also needs a Jellyfin sign-in. If Jellyfin answers 401 (token
 //! revoked, user deleted), the link is dropped and the page asks to sign in
 //! again.
 
@@ -141,6 +142,9 @@ pub async fn handle(
     let Some(email) = email_of(state, headers) else {
         return Some(json_response(401, json!({ "error": "not logged in" })));
     };
+    if !jf::has_access(&state.store, &email) {
+        return Some(err(404, "not found", "no_access"));
+    }
     let Some(base) = jf::base_url() else {
         return Some(err(
             503,
@@ -178,6 +182,25 @@ pub async fn handle(
         r if r.starts_with("hls/") => hls(state, &lk, &r[4..], search).await,
         r => subtitles(&lk, &r[5..]).await,
     })
+}
+
+/// Whether the signed-in visitor may open `/jellyfin/` (used by the page gate).
+pub fn viewer_has_access(state: &AppState, headers: &HeaderMap) -> bool {
+    email_of(state, headers).is_some_and(|e| jf::has_access(&state.store, &e))
+}
+
+/// Removes an account's access and its Jellyfin sign-in, revoking the token at
+/// Jellyfin too (best effort, in the background).
+pub fn revoke_access(state: &AppState, email: &str) {
+    let norm = mitch_lib::auth::normalize_email(email);
+    let links: Vec<Link> = [email, norm.as_str()]
+        .iter()
+        .filter_map(|e| jf::get_link(&state.store, &state.keyring, e))
+        .collect();
+    jf::revoke_access(&state.store, email);
+    for lk in links {
+        tokio::spawn(async move { logout_upstream(&lk).await });
+    }
 }
 
 /// The account's link, if it was made against the server configured now.

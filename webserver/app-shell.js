@@ -214,7 +214,7 @@
     var links = menu.querySelector('nav');
     // Only live pages: Casino, the leaderboard and the site tour are retired
     // (docs/deprecated-pages.md), and the schedule is the on-site /bell/ page.
-    [['/profile/', 'My profile'], ['/friends/', 'Friends'], ['/preferences/', 'Preferences'], ['/notifications/', 'Notifications'], ['/coins/?v=2', 'MitchCoins'], ['/shop/', 'Shop'], ['/inventory/', 'Inventory'], ['/vms/', 'VM Lab'], ['/music/', 'Music'], ['/jellyfin/', 'Jellyfin'], ['/bell/', 'Schedule'], ['/teachers/', 'Rate my teacher'], ['/blog/', 'Blog'], ['/invite/', 'Invite friends'], ['/feedback/', 'Feedback'], ['/support/', 'Help']].forEach(function (item) {
+    [['/profile/', 'My profile'], ['/friends/', 'Friends'], ['/preferences/', 'Preferences'], ['/notifications/', 'Notifications'], ['/coins/?v=2', 'MitchCoins'], ['/shop/', 'Shop'], ['/inventory/', 'Inventory'], ['/vms/', 'VM Lab'], ['/music/', 'Music'], ['/bell/', 'Schedule'], ['/teachers/', 'Rate my teacher'], ['/blog/', 'Blog'], ['/invite/', 'Invite friends'], ['/feedback/', 'Feedback'], ['/support/', 'Help']].forEach(function (item) {
       var link = document.createElement('a'); link.href = item[0]; link.textContent = item[1];
       if (item[0].charAt(0) === '/' && currentPath() === item[0].split('?')[0].replace(/\/$/, '')) link.setAttribute('aria-current', 'page');
       links.appendChild(link);
@@ -225,7 +225,21 @@
     legal.className = 'mobile-menu-legal';
     legal.innerHTML = '<a href="/use-agreement/">Use agreement</a> · <a href="/privacy/">Privacy</a> · <a href="/cookies/">Cookies</a> · <a href="/copyright/">Copyright</a>';
     menu.appendChild(legal);
-    more.addEventListener('click', function () { menu.showModal(); more.setAttribute('aria-expanded', 'true'); });
+    // Jellyfin is listed only for accounts the owner granted it: its status
+    // endpoint answers 200 only for them. Checked once, on first open.
+    var jellyfinChecked = false;
+    function addJellyfinLink() {
+      if (jellyfinChecked) return;
+      jellyfinChecked = true;
+      fetch('/api/jellyfin/status', { credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) return;
+        var link = document.createElement('a'); link.href = '/jellyfin/'; link.textContent = 'Jellyfin';
+        if (currentPath() === '/jellyfin') link.setAttribute('aria-current', 'page');
+        var music = links.querySelector('a[href="/music/"]');
+        links.insertBefore(link, music ? music.nextSibling : null);
+      }).catch(function () {});
+    }
+    more.addEventListener('click', function () { addJellyfinLink(); menu.showModal(); more.setAttribute('aria-expanded', 'true'); });
     menu.querySelector('button').addEventListener('click', function () { menu.close(); });
     menu.addEventListener('click', function (event) { if (event.target === menu) { var box = menu.getBoundingClientRect(); if (event.clientY < box.top || event.clientY > box.bottom || event.clientX < box.left || event.clientX > box.right) menu.close(); } });
     menu.addEventListener('close', function () { more.setAttribute('aria-expanded', 'false'); more.focus(); });

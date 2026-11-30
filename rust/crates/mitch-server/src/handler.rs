@@ -1692,6 +1692,14 @@ async fn handle_resolved(
         }
     }
 
+    // The Jellyfin client is only for accounts the owner granted access
+    // (docs/jellyfin.md); for everyone else it doesn't exist.
+    if (path == "/jellyfin" || path.starts_with("/jellyfin/"))
+        && !crate::routes::jellyfin::viewer_has_access(&state, headers)
+    {
+        return crate::errors::err_resp(404, None, None);
+    }
+
     // Outside accounts a moderator hasn't approved don't get the chat client
     // (SSO refuses them a token too; see matrix_cookie_access). Static assets
     // stay reachable since they hold no chat content.

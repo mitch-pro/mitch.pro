@@ -3,6 +3,13 @@
 //! `/api/jellyfin/*` routes use to talk to the Jellyfin server safely.
 //! See `docs/jellyfin.md` for the whole design.
 //!
+//! # Who can use it
+//!
+//! Only accounts the owner has granted access (`jellyfin_access` table), plus
+//! the owners themselves. Everyone else gets a 404 for the page and 403
+//! `no_access` from the API, and the nav links stay hidden. Revoking access
+//! also removes the account's Jellyfin sign-in.
+//!
 //! # What is stored
 //!
 //! One row per site account: which Jellyfin server it was linked against
@@ -83,6 +90,65 @@ pub fn display_host(base: &str) -> String {
         .ok()
         .and_then(|u| u.host_str().map(str::to_string))
         .unwrap_or_default()
+}
+
+// ── Access ──────────────────────────────────────────────────────────────────
+
+/// Whether the account may use the Jellyfin client: an owner, or granted by one.
+pub fn has_access(store: &DataStore, email: &str) -> bool {
+    if email.is_empty() {
+        return false;
+    }
+    let norm = crate::auth::normalize_email(email);
+    if crate::auth::is_owner_email(store, &norm) {
+        return true;
+    }
+    store
+        .conn()
+        .query_row(
+            "SELECT 1 FROM jellyfin_access WHERE email = ?1",
+            rusqlite::params![norm],
+            |_| Ok(()),
+        )
+        .is_ok()
+}
+
+/// Accounts granted access, `(email, granted_by, granted_at)`, newest first.
+pub fn access_list(store: &DataStore) -> Vec<(String, String, i64)> {
+    let conn = store.conn();
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT email, granted_by_email, granted_at FROM jellyfin_access ORDER BY granted_at DESC",
+    ) else {
+        return Vec::new();
+    };
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+}
+
+/// Grants access to `email` (normalized), recording who granted it.
+pub fn grant_access(store: &DataStore, email: &str, by: &str) -> rusqlite::Result<()> {
+    store.conn().execute(
+        "INSERT INTO jellyfin_access (email, granted_by_email, granted_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT(email) DO NOTHING",
+        rusqlite::params![crate::auth::normalize_email(email), by, now_millis()],
+    )?;
+    Ok(())
+}
+
+/// Revokes access and deletes the account's stored sign-in, whether or not
+/// its token can be decrypted. The caller revokes the token at Jellyfin.
+pub fn revoke_access(store: &DataStore, email: &str) {
+    let norm = crate::auth::normalize_email(email);
+    let conn = store.conn();
+    let _ = conn.execute(
+        "DELETE FROM jellyfin_access WHERE email = ?1",
+        rusqlite::params![norm],
+    );
+    let _ = conn.execute(
+        "DELETE FROM jellyfin_accounts WHERE email = ?1 OR email = ?2",
+        rusqlite::params![norm, email],
+    );
 }
 
 // ── Linked accounts ─────────────────────────────────────────────────────────
@@ -586,6 +652,22 @@ mod tests {
         ));
         std::fs::create_dir_all(base.join("data")).unwrap();
         DataStore::open(&base, &base.join("data")).unwrap()
+    }
+
+    #[test]
+    fn access_grant_and_revoke() {
+        let store = temp_store("access");
+        assert!(!has_access(&store, "a@x.com"));
+        assert!(!has_access(&store, ""));
+        grant_access(&store, "A@X.com", "owner@x.com").unwrap();
+        grant_access(&store, "a@x.com", "someone-else@x.com").unwrap();
+        assert!(has_access(&store, "a@x.com"));
+        let list = access_list(&store);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].1, "owner@x.com");
+        revoke_access(&store, "a@x.com");
+        assert!(!has_access(&store, "a@x.com"));
+        assert!(access_list(&store).is_empty());
     }
 
     #[test]

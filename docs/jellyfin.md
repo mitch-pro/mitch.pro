@@ -1,12 +1,32 @@
 # Jellyfin (`/jellyfin/`)
 
-A Jellyfin client built into the site. Signed-in users sign in with their own
-Jellyfin account, then browse, search, see their watch history and stream, all
+A Jellyfin client built into the site. Users the owner has granted access sign
+in with their own Jellyfin account, then browse, search, see their watch history and stream, all
 through this server. The browser never talks to Jellyfin.
 
 Code: `rust/crates/mitch-lib/src/jellyfin.rs` (table, credential handoff, pure
 helpers), `rust/crates/mitch-server/src/routes/jellyfin.rs` (API),
 `webserver/jellyfin/` (page).
+
+## Who can use it
+
+Only accounts in `jellyfin_access`, plus owners (always allowed). The owner
+manages the list on the staff dashboard: People → Jellyfin access
+(`GET/POST /api/admin/jellyfin-access`, owner only, a sensitive action so it
+needs the passphrase; grants and revokes go to the admin log). The list takes an
+email or username.
+
+For everyone else the feature doesn't exist: `/jellyfin/` (page and assets) is a
+404 (`handler.rs`, `viewer_has_access`), every `/api/jellyfin/*` endpoint
+answers 404 `no_access`, and the nav links aren't shown. The homepage list and
+the mobile menu add the link only when `GET /api/jellyfin/status` answers 200.
+
+Revoking access also deletes the account's stored Jellyfin sign-in and revokes
+its token at Jellyfin in the background.
+
+`jellyfin_access` columns: `email` (primary key), `granted_by_email`,
+`granted_at`. The row follows an email change and is erased with the account;
+`granted_by_email` is a staff record and is kept.
 
 ## Configuration
 
@@ -118,7 +138,10 @@ inserted as text, never HTML.
 
 ## Checks
 
-`cargo test -p mitch-lib jellyfin` covers the URL validation, token sealing,
+`tests/jellyfin_access.rs` runs the real server and checks the access gate:
+404 for page and API without a grant, owners allowed, only the owner can
+grant/revoke, revoking removes the sign-in, and both are logged.
+`cargo test -p mitch-lib jellyfin` covers access grants and the URL validation, token sealing,
 the credential handoff (round trip, wrong key, tampering, age), HKDF against
 RFC 5869, item-id and HLS-path allowlists, query sanitizing, playlist
 sanitizing, HTML stripping and `slim_item`. Beyond that, test in a browser

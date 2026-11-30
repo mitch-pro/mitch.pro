@@ -669,6 +669,11 @@ impl DataStore {
                         email TEXT PRIMARY KEY,
                         created_at INTEGER NOT NULL
                     );
+                    CREATE TABLE IF NOT EXISTS jellyfin_access (
+                        email TEXT PRIMARY KEY,
+                        granted_by_email TEXT NOT NULL,
+                        granted_at INTEGER NOT NULL
+                    );
                     CREATE TABLE IF NOT EXISTS jellyfin_accounts (
                         email TEXT PRIMARY KEY,
                         server_url TEXT NOT NULL,
