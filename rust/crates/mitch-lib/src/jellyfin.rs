@@ -657,16 +657,16 @@ mod tests {
     #[test]
     fn access_grant_and_revoke() {
         let store = temp_store("access");
-        assert!(!has_access(&store, "a@x.com"));
+        assert!(!has_access(&store, "test1@example.com"));
         assert!(!has_access(&store, ""));
-        grant_access(&store, "A@X.com", "owner@x.com").unwrap();
-        grant_access(&store, "a@x.com", "someone-else@x.com").unwrap();
-        assert!(has_access(&store, "a@x.com"));
+        grant_access(&store, "Test1@Example.com", "test2@example.com").unwrap();
+        grant_access(&store, "test1@example.com", "test3@example.com").unwrap();
+        assert!(has_access(&store, "test1@example.com"));
         let list = access_list(&store);
         assert_eq!(list.len(), 1);
-        assert_eq!(list[0].1, "owner@x.com");
-        revoke_access(&store, "a@x.com");
-        assert!(!has_access(&store, "a@x.com"));
+        assert_eq!(list[0].1, "test2@example.com");
+        revoke_access(&store, "test1@example.com");
+        assert!(!has_access(&store, "test1@example.com"));
         assert!(access_list(&store).is_empty());
     }
 
@@ -682,7 +682,7 @@ mod tests {
         );
         assert_eq!(normalize_base_url(""), None);
         assert_eq!(normalize_base_url("ftp://x.example"), None);
-        assert_eq!(normalize_base_url("https://u:p@x.example"), None);
+        assert_eq!(normalize_base_url("https://u:p@media.example.com"), None);
         assert_eq!(normalize_base_url("https://x.example/?a=1"), None);
         assert_eq!(
             display_host("https://media.example.com:8920"),
@@ -694,9 +694,9 @@ mod tests {
     fn link_round_trip_seals_token() {
         let store = temp_store("link");
         let kr = KeyRing::for_tests([7u8; 32]);
-        assert!(get_link(&store, &kr, "a@x.com").is_none());
+        assert!(get_link(&store, &kr, "test1@example.com").is_none());
         let link = Link {
-            email: "a@x.com".into(),
+            email: "test1@example.com".into(),
             server_url: "https://media.example.com".into(),
             user_id: "u1".into(),
             username: "alice".into(),
@@ -704,23 +704,26 @@ mod tests {
             token: "secret-token".into(),
         };
         save_link(&store, &kr, &link).unwrap();
-        assert_eq!(get_link(&store, &kr, "a@x.com"), Some(link.clone()));
+        assert_eq!(
+            get_link(&store, &kr, "test1@example.com"),
+            Some(link.clone())
+        );
         let raw: Vec<u8> = store
             .conn()
             .query_row(
-                "SELECT token_sealed FROM jellyfin_accounts WHERE email = 'a@x.com'",
+                "SELECT token_sealed FROM jellyfin_accounts WHERE email = 'test1@example.com'",
                 [],
                 |r| r.get(0),
             )
             .unwrap();
         assert!(!raw.windows(12).any(|w| w == b"secret-token"));
         // A different key can't read it: treated as signed out.
-        assert!(get_link(&store, &KeyRing::for_tests([8u8; 32]), "a@x.com").is_none());
+        assert!(get_link(&store, &KeyRing::for_tests([8u8; 32]), "test1@example.com").is_none());
         // A stale request for an older sign-in leaves the current one alone.
-        delete_link(&store, "a@x.com", "some-older-device");
-        assert!(get_link(&store, &kr, "a@x.com").is_some());
-        delete_link(&store, "a@x.com", &link.device_id);
-        assert!(get_link(&store, &kr, "a@x.com").is_none());
+        delete_link(&store, "test1@example.com", "some-older-device");
+        assert!(get_link(&store, &kr, "test1@example.com").is_some());
+        delete_link(&store, "test1@example.com", &link.device_id);
+        assert!(get_link(&store, &kr, "test1@example.com").is_none());
     }
 
     #[test]
