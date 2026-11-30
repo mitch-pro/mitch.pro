@@ -119,6 +119,17 @@ Safari. Changing the audio track restarts the stream at the same position.
 Text subtitles come from `GET subs/<id>/<source>/<index>.vtt`; image-based
 subtitles (PGS, VobSub) aren't offered.
 
+Subtitles are cleaned before they reach the player (`clean_vtt`). Jellyfin
+converts ASS subtitles (most anime) to WebVTT cue by cue, so each layer of a
+sign (outline, shadow, text) becomes a separate cue with the same text and
+time, and an animated sign becomes one cue per few frames. The browser stacks
+same-time cues on separate rows, so a sign showed twice with a gap. The cleaner
+merges cues with the same text and settings that overlap or follow on within
+50 ms, drops leftover override tags and vector drawings, and drops empty cues
+(on a typical episode, 971 cues become 345). Sign translations still appear
+with the dialogue rather than at the sign, since WebVTT has no styling or free
+positioning; that would need a libass renderer in the browser.
+
 Playback is reported with `POST progress`: `start` when it begins, `progress`
 every 10 s and on pause/seek, `stop` on close, end or leaving the page (sent
 with `keepalive`). `stop` also tells Jellyfin to end the transcode for that
