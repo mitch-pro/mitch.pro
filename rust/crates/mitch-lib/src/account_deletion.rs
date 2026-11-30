@@ -90,6 +90,8 @@ pub const EMAIL_TABLES: &[(&str, &str)] = &[
     ("music_playlists", "owner_email"),
     ("jellyfin_accounts", "email"),
     ("jellyfin_access", "email"),
+    ("jellyfin_credentials", "email"),
+    ("seerr_sessions", "email"),
     ("profile_privacy", "email"),
 ];
 

@@ -39,6 +39,12 @@ pub const HTML_OPEN: &[&str] = &[
     "/use-agreement/index",
     "/privacy",
     "/privacy/index",
+    // The other legal pages: the footer on every page, signed in or not,
+    // links to all four.
+    "/cookies",
+    "/cookies/index",
+    "/copyright",
+    "/copyright/index",
     "/bell",
     "/bell/index",
     "/preferences",
@@ -72,6 +78,8 @@ pub const PROTECTED_FILES: &[&str] = &["senpai-cafe.webp", "adrian-lopez.webp"];
 
 /// `PUBLIC_ASSETS` allowlist.
 pub const PUBLIC_ASSETS: &[&str] = &[
+    // Shared stylesheet of the legal pages, which are open (HTML_OPEN).
+    "/legal.css",
     "/onboarding.css",
     "/onboarding.js",
     "/onboarding-theme.js",

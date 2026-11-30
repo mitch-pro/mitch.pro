@@ -70,6 +70,15 @@ async fn jellyfin_needs_an_owner_grant() {
             .status,
         404
     );
+    for (method, path) in [
+        ("GET", "/api/jellyfin/seerr/discover"),
+        ("POST", "/api/jellyfin/unlock"),
+        ("POST", "/api/jellyfin/forget"),
+        ("POST", "/api/jellyfin/unlink"),
+    ] {
+        let r = s.call(Some(&member), method, path, Some(json!({}))).await;
+        assert_eq!(r.status, 404, "{method} {path}: {}", r.text);
+    }
     assert_eq!(page_status(&s, &member).await, 404);
     // A rotating alias URL resolves to /jellyfin/ before the gate runs.
     let alias = s.call(Some(&member), "GET", "/api/alias", None).await;
