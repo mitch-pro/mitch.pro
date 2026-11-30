@@ -1749,7 +1749,6 @@ fn apply_account_ban(
         crate::routes::matrix::resolve_matrix_user_id_for_email(state, &target),
         reason.clone(),
     );
-    crate::chat_cleanup::clear_relay(state, &target);
     let _ = mitch_lib::chat_cleanup::remove_files(&state.store);
     mitch_lib::coins::add_admin_notification(
         &state.store,

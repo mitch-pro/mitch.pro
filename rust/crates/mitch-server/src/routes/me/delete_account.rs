@@ -220,15 +220,9 @@ async fn destroy_computers(state: &Arc<AppState>, norm: &str) -> Result<(), Stri
     Ok(())
 }
 
-/// State that lives only in memory: relay keys and queued messages, running
-/// casino hands, live sockets and presence.
+/// State that lives only in memory: running casino hands, live sockets and
+/// presence.
 fn forget_in_memory(state: &Arc<AppState>, norm: &str) {
-    crate::chat_cleanup::clear_relay(state, norm);
-    state
-        .e2e_users
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .retain(|(_, user)| auth::normalize_email(&user.email) != norm);
     state
         .blackjack_games
         .lock()

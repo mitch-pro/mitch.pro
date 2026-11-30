@@ -10,7 +10,7 @@ Self-hosted web platform and student community written in **Rust**. One Axum/Tok
 
 ## Architecture & Features
 
-- **Multi-Tenant Domain Routing:** One server serves distinct front doors — `mitch.pro` / `mitchdog.com`, `rjuhsd.school` (a school bell-schedule hub, plus configurable mirror domains), and `sexypickleclub.com` — with shared database state and per-domain isolation.
+- **Multi-Tenant Domain Routing:** One server serves distinct front doors — `mitch.pro` / `mitchdog.com`, and `rjuhsd.school` (a school bell-schedule hub, plus configurable mirror domains) — with shared database state and per-domain isolation.
 - **Matrix Chat & Voice/Video:** Self-hosted, non-federated [Conduit](https://gitlab.com/famedly/conduit) Matrix homeserver paired with a [Cinny](https://github.com/cinnyapp/cinny) web client, client-side E2EE key backup/recovery (`docs/matrix-e2ee.md`), and a [LiveKit](https://livekit.io) SFU for Matrix voice and video calls.
 - **Authentication & Access Control:** Argon2id password hashing, HttpOnly `mitch_session` cookies (stored as SHA-256 hashes in SQLite), WebAuthn passkeys, TOTP 2FA, magic-link login, same-origin CSRF enforcement (`Origin`/`Referer` + `X-Mitch-Requested-With: 1`), and an Argon2id admin passphrase gate on `/api/admin/*`.
 - **Cloud Computers (Proxmox):** Proxmox VM and LXC provisioning and lifecycle management with an in-browser [noVNC](https://novnc.com) graphical console proxied over `/api/vm/desktop/ws`, single-use console handles, and owner-consented admin access (`docs/computer-portal.md`, `docs/vm-access.md`).

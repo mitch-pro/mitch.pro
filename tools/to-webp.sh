@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Convert image(s) to .webp — helper for dropping site photos (e.g. mitch.webp,
-# lochlann.webp into webserver/sexypickleclub/).
+# Convert image(s) to .webp — helper for dropping site photos into webserver/.
 #
 # Usage:
 #   tools/to-webp.sh [-f] [-q QUALITY] [-w WIDTH] [-o OUTDIR] FILE [FILE...]
@@ -12,7 +11,7 @@
 #
 # Examples:
 #   tools/to-webp.sh mitch.jpg                      # -> mitch.webp beside it
-#   tools/to-webp.sh -w 800 -o webserver/sexypickleclub ~/pics/lochlann.png
+#   tools/to-webp.sh -w 800 -o webserver/media ~/pics/photo.png
 set -euo pipefail
 
 force=0 quality=82 width="" outdir=""

@@ -1,14 +1,13 @@
-//! SSO bridge tokens + the e2e localStorage key helper — port of server.js's
+//! SSO bridge tokens — port of server.js's
 //! `createSsoBridgeToken`/`consumeSsoBridgeToken` (5443-5467).
 //!
 //! Contract (exploration-corrected): the bridge token is an OPAQUE random
 //! server-side token in an in-memory map — NOT HMAC-signed. Single-use,
 //! 90 s TTL, sweep only when size > 500. The exchange is host-gated to
-//! rjuhsd.school/sexypickleclub.com (the token can never mint a mitch.pro
+//! rjuhsd.school (the token can never mint a mitch.pro
 //! session directly).
 
 use rand::RngCore;
-use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -73,45 +72,6 @@ impl SsoBridgeTokens {
     }
 }
 
-/// `e2eClientStorageEmail(email)` — the localStorage key form: keeps the
-/// plus-tag strip and dot-stripping in the local part, maps
-/// student.rjuhsd.us -> student.mitch.pro (the INVERSE of normalizeEmail's
-/// domain fold; server.js:5434).
-pub fn e2e_client_storage_email(email: &str) -> String {
-    let e = email.to_lowercase().trim().to_string();
-    let Some(at) = e.rfind('@') else {
-        return e;
-    };
-    let local = e[..at].split('+').next().unwrap_or("").replace('.', "");
-    let domain = if &e[at + 1..] == "student.rjuhsd.us" {
-        "student.mitch.pro"
-    } else {
-        &e[at + 1..]
-    };
-    format!("{local}@{domain}")
-}
-
-/// The E2E private JWK validation from /api/sso/exchange (server.js ~11120):
-/// accepted only if `kty === 'EC' && crv === 'P-256' && x && y && d`,
-/// normalized to `{kty, crv, x, y, d, ext: true}`.
-pub fn normalize_e2e_private_jwk(raw: &str) -> Option<Value> {
-    let cand = serde_json::from_str::<Value>(raw).ok()?;
-    let obj = cand.as_object()?;
-    if obj.get("kty")?.as_str()? != "EC" || obj.get("crv")?.as_str()? != "P-256" {
-        return None;
-    }
-    for field in ["x", "y", "d"] {
-        if obj.get(field)?.as_str()?.is_empty() {
-            return None;
-        }
-    }
-    Some(serde_json::json!({
-        "kty": "EC", "crv": "P-256",
-        "x": obj["x"], "y": obj["y"], "d": obj["d"],
-        "ext": true,
-    }))
-}
-
 fn base64url_encode(data: &[u8]) -> String {
     use base64::Engine;
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(data)
@@ -141,37 +101,5 @@ mod tests {
         let token = tokens.create("A.B+x@mitch.pro");
         let rec = tokens.consume(&token).unwrap();
         assert_eq!(rec.email, "ab@student.rjuhsd.us");
-    }
-
-    #[test]
-    fn e2e_storage_email_inverts_domain_fold() {
-        // normalizeEmail folds mitch.pro -> student.rjuhsd.us; the storage
-        // key folds student.rjuhsd.us -> student.mitch.pro (inverse).
-        assert_eq!(
-            e2e_client_storage_email("A.B+x@student.rjuhsd.us"),
-            "ab@student.mitch.pro"
-        );
-        assert_eq!(e2e_client_storage_email("user@gmail.com"), "user@gmail.com");
-        assert_eq!(
-            e2e_client_storage_email("admin@mitch.pro"),
-            "admin@mitch.pro"
-        );
-    }
-
-    #[test]
-    fn jwk_normalization_requires_ec_p256() {
-        let good = r#"{"kty":"EC","crv":"P-256","x":"a","y":"b","d":"c"}"#;
-        let normalized = normalize_jwk_normalization(good).expect("good jwk");
-        assert_eq!(normalized["ext"], serde_json::json!(true));
-        // Wrong kty/crv rejected.
-        assert!(normalize_jwk_normalization(
-            r#"{"kty":"RSA","crv":"P-256","x":"a","y":"b","d":"d"}"#
-        )
-        .is_none());
-        assert!(normalize_jwk_normalization("not json").is_none());
-    }
-
-    fn normalize_jwk_normalization(raw: &str) -> Option<Value> {
-        normalize_e2e_private_jwk(raw)
     }
 }

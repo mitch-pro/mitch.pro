@@ -35,16 +35,14 @@ data the site no longer keeps; `cheat_logs.json`, `admin_actions.json` and
 
 Files and the non-test modules that read or write them. Grouped by what they hold; roughly priority order within the document (user data that grows first).
 
-### Chat and DMs (retired main-site chat; Pickle Club Cellar still writes some)
+### Chat and DMs (retired; nothing writes new messages)
 
 | File | Used by |
 | --- | --- |
 | `dms.json` | `account.rs`, `notifications.rs`, `members.rs` |
 | `groups.json` | `notifications.rs` |
 | `chat_expiry.json` | `chat.rs`, `dm.rs` |
-| `e2e_attachments.json` | mitch-lib/src/chat_cleanup.rs (tracked doc; also written by routes/dm/attachment.rs) |
-| `pickle_chat.json` | `pickle.rs` |
-| `pickle_bulletin.json` | `pickle.rs` |
+| `e2e_attachments.json` | mitch-lib/src/chat_cleanup.rs (tracked doc) |
 | `premium_chat.json` | `account.rs` |
 | `public_chat.json` | `account.rs` |
 
@@ -79,16 +77,11 @@ Files and the non-test modules that read or write them. Grouped by what they hol
 | `newsletter_extra.json` | `data.rs`, `auth.rs` |
 | `referral_sources.json` | `auth.rs` |
 
-### Social and clubs
+### Social
 
 | File | Used by |
 | --- | --- |
 | `friend_requests.json` | `friends.rs`, `account.rs`, `members.rs` |
-| `pickle_members.json` | `pickle.rs` |
-| `pickle_votes.json` | `pickle.rs` |
-| `pickle_owners.json` | `pickle.rs` |
-| `pickle_crunch.json` | `pickle.rs` |
-| `chatroom_bans.json` | `pickle.rs` |
 
 ### Economy-adjacent (apply the economy-integrity rules in AGENTS.md)
 
@@ -188,7 +181,7 @@ These were migrated to tables but each row still keeps a serialized JSON object 
 
 ## Things to know before you start
 
-- **Retired chat:** `/encrypt/`, `/public-chat/` and `/premium-chat/` were removed and `/api/dm/*` and `/api/e2e/*` return 410 on the main site. They still serve the Sexy Pickle Club Cellar (`is_pickle_host`), so `dms.json`/`pickle_*` are live for that site. The main-site branches are dead code and `dms.json`'s main-store content can be archived or dropped once the owner agrees. Do not delete stored messages without asking.
+- **Retired chat:** `/encrypt/`, `/public-chat/`, `/premium-chat/` and the Sexy Pickle Club site (Cellar, Barrel, Bulletin) were removed, along with `/api/dm/*`, `/api/e2e/*` and `/api/pickle-*`. sexypickleclub.com now serves the main site like any other mirror. Nothing writes `dms.json`, `pickle_*`, `ntfy_topics.json` or the `e2e_keys` table any more; the stored data is left in place and can be archived or dropped once the owner agrees. Do not delete stored messages without asking.
 - **Economy:** anything touching coins, the shop, marketplace or casino payouts must pass the economy-integrity checklist in `AGENTS.md`. Sandbox testers (`tester_settings`) must stay blocked from paying other accounts.
 - **Never SSH to production** or change `deploy.yml`/`deploy.sh` without explicit approval (see `AGENTS.md`). Test locally; CI gates the deploy.
 - Run `cargo test --workspace`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and the relevant `tests/test_*.mjs` browser tests before pushing.

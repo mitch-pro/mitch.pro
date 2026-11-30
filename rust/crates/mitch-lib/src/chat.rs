@@ -1,5 +1,5 @@
 //! DM/group chat expiry logic (server.js:6179-6249) — shared by the
-//! notifications group and the Step 11 DM/pickle-club message loops.
+//! notifications group and the Step 11 DM message loops.
 
 use crate::auth;
 use crate::data::DataStore;

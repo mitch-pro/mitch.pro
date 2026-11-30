@@ -138,7 +138,7 @@ async fn apply_friend_action(
             "Friend request accepted"
         };
         // Honors the "Friend requests" alert type and quiet hours.
-        if crate::routes::dm::notif_allowed(
+        if crate::routes::notif::notif_allowed(
             state,
             &auth::normalize_email(target),
             "friend_requests",

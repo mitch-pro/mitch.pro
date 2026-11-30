@@ -37,12 +37,6 @@ pub struct AppState {
     pub prox_blocklist: std::sync::RwLock<std::collections::HashSet<String>>,
     /// `featuredGameHref` (server.js:1181).
     pub featured_game_href: std::sync::RwLock<String>,
-    /// `picklePresence` (server.js:1260) — norm email -> last-seen ms, as a
-    /// JS `Map`: insertion-ordered Vec so the features endpoint's `online`
-    /// names list iterates in first-seen order (Map.set keeps position).
-    /// Process-local, single-instance assumption preserved from JS.
-    #[allow(dead_code)]
-    pub pickle_presence: std::sync::Mutex<Vec<(String, i64)>>,
     /// Per-account document sessions and legacy activity fallback.
     #[allow(dead_code)]
     pub friend_online_notices: std::sync::Mutex<std::collections::HashMap<String, i64>>,
@@ -72,15 +66,6 @@ pub struct AppState {
     /// Canvas state (server.js:4304-4556) — in-memory pixel/chunk/lock caches
     /// with the 30s flush and hourly heatmap sweep in `crate::workers`.
     pub canvas: crate::routes::canvas::CanvasState,
-    /// `e2eUsers` (server.js:848) — live E2E-DM registrations, keyed by the
-    /// canonical nickname (= normalized email; join enforces the equality).
-    /// A `Vec` of pairs to preserve the JS object's insertion order (join
-    /// overwrites in place; Object.entries iterates first-seen order).
-    /// Swept every 60s (entries older than 5 min dropped) in `crate::workers`.
-    pub e2e_users: std::sync::Mutex<Vec<(String, E2eUser)>>,
-    /// `e2eMessages` (server.js:849) — relayed E2E ciphertexts keyed by the
-    /// sorted-pair `e2eKey`, newest-last, 500 cap per conversation.
-    pub e2e_messages: std::sync::Mutex<std::collections::HashMap<String, Vec<E2eMessage>>>,
     /// `allSockets` (server.js:858) — the broadcast-socket registry
     /// (`ws.data.isBroadcast`), keyed by connection id. Only the presence/
     /// fan-out subset of `ws.data` is carried (`email` normalized + `sid`).
@@ -207,28 +192,6 @@ pub struct AppState {
         std::sync::Mutex<std::collections::HashMap<String, mitch_lib::casino::PokerGame>>,
 }
 
-/// A record in `e2eUsers` (server.js:15384). `priv_key`/`server_pub_hex` are
-/// generated per join (the JS CryptoKey / raw-point hex); the JS never reads
-/// `priv_key` back today, but the pair is kept for the Step 11 `/ws` relay.
-#[allow(dead_code)]
-pub struct E2eUser {
-    pub pub_key: String,
-    pub priv_key: p256::SecretKey,
-    pub server_pub_hex: String,
-    pub last_seen: i64,
-    pub email: String,
-}
-
-/// A relayed E2E message in `e2eMessages` (server.js:15795).
-#[derive(Clone)]
-pub struct E2eMessage {
-    pub from: String,
-    pub to: String,
-    pub data: String,
-    pub iv: String,
-    pub timestamp: i64,
-}
-
 /// A record in `pendingSecurityCodes` (server.js:2482-2486).
 pub struct PendingSecurityCode {
     pub code: String,
@@ -261,7 +224,6 @@ pub struct PendingTwoFactor {
 pub struct SsoBridgeToken {
     pub email: String,
     pub expires: i64,
-    pub e2e_private_jwk: Option<serde_json::Value>,
 }
 
 /// A record in `userPresence` (server.js:1064, 1112-1116).
@@ -383,7 +345,6 @@ impl AppState {
             vm_bans: std::sync::RwLock::new(vm_bans),
             prox_blocklist: std::sync::RwLock::new(prox_blocklist),
             featured_game_href: std::sync::RwLock::new(String::new()),
-            pickle_presence: std::sync::Mutex::new(Vec::new()),
             friend_online_notices: std::sync::Mutex::new(std::collections::HashMap::new()),
             user_presence: std::sync::Mutex::new(std::collections::HashMap::new()),
             matrix_pending_email_alerts: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -393,8 +354,6 @@ impl AppState {
             sso_bridge_tokens: std::sync::Mutex::new(std::collections::HashMap::new()),
             last_recaptcha_success: std::sync::Mutex::new(std::collections::HashMap::new()),
             canvas,
-            e2e_users: std::sync::Mutex::new(Vec::new()),
-            e2e_messages: std::sync::Mutex::new(std::collections::HashMap::new()),
             ws_broadcasts: std::sync::Mutex::new(std::collections::HashMap::new()),
             ws_next_id: std::sync::atomic::AtomicU64::new(1),
             // 1024-slot queue: per-socket delivery is lossless under normal
@@ -638,7 +597,6 @@ pub const PUBLIC_API_PATHS: &[&str] = &[
 pub const CSRF_EXEMPT_PATHS: &[&str] = &[
     "/api/sso/exchange",
     "/api/sso/bridge/handoff",
-    "/api/dm/attachment/upload",
     "/api/games",
     "/api/premium/email/register",
     "/api/verify-open",

@@ -422,8 +422,8 @@ fn livekit_upstream_addr() -> (String, String) {
 /// `/rtc/.../validate` pre-flight reachability check. Without this, those
 /// requests fell through to the generic 404 handler, which adds no CORS
 /// headers — harmless same-origin, but it silently breaks every call made
-/// from a different mitch.pro-family domain (mitchdog.com, rjuhsd.school,
-/// sexypickleclub.com) than the one LiveKit itself is reachable on, since
+/// from a different mitch.pro-family domain (mitchdog.com, rjuhsd.school)
+/// than the one LiveKit itself is reachable on, since
 /// the browser blocks the cross-origin fetch outright before it ever
 /// reaches this server.
 pub async fn handle_http_passthrough(

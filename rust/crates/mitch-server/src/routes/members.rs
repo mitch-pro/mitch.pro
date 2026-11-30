@@ -21,7 +21,7 @@ use super::me::{
 use crate::state::AppState;
 use axum::http::{HeaderMap, Method};
 use axum::response::Response;
-use mitch_lib::{admin, auth, crypto, e2e, jsval, profile, shop};
+use mitch_lib::{admin, auth, crypto, jsval, profile, shop};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -153,19 +153,6 @@ fn members(state: &Arc<AppState>, headers: &HeaderMap, search: &str) -> Response
             json!(profile::default_username_for_email(&norm)),
         )));
         let role = member_role(state, &email);
-
-        // `e2eUsers[norm]?.pub_key` — the live WS chat-key leg arrives with the
-        // Step 11 WS work; here the map is empty, so the stored/derived key wins.
-        let e2e_entry = mitch_lib::e2e::user_e2e_key_get(&state.store, &norm);
-        let e2e_entry = e2e_entry.as_ref().filter(|v| jsval::truthy(v));
-        let entry_pub = e2e_entry.and_then(|e| e.get("pubKeyHex")).cloned();
-        let pub_key = match e2e_entry {
-            Some(_) => entry_pub, // undefined when pubKeyHex is missing → key dropped
-            None => Some(json!(e2e::derive_user_e2e_keys(&state.id_secret, &email).1)),
-        };
-        let e2e_ready = e2e_entry
-            .map(|e| jsval::truthy(e.get("pubKeyHex").unwrap_or(&Value::Null)))
-            .unwrap_or(false);
 
         let processed = profile::process_member_fields(
             &state.store,
@@ -360,15 +347,7 @@ fn members(state: &Arc<AppState>, headers: &HeaderMap, search: &str) -> Response
             "none"
         };
         member.insert("friendStatus".into(), json!(friend_status));
-        // `pubKey`/`lastMessage` are JS `undefined` when unset → key dropped.
-        if let Some(pk) = pub_key {
-            member.insert("pubKey".into(), pk);
-        }
-        member.insert(
-            "legacyPubKey".into(),
-            json!(e2e::derive_user_e2e_keys(&state.id_secret, &email).1),
-        );
-        member.insert("e2eReady".into(), json!(e2e_ready));
+        // `lastMessage` is JS `undefined` when unset → key dropped.
         let last_message = last_message_of(state, &member_dms);
         match last_message {
             Some(lm) => {

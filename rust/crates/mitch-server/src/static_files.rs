@@ -827,43 +827,6 @@ pub fn serve_static(
     builder.body(body).expect("static response")
 }
 
-/// Pickle asset shortcut (`Cache-Control: public, max-age=86400`, small MIME
-/// set) — server.js ~21044-21056.
-pub fn pickle_asset_response(webroot: &std::path::Path, path: &str) -> Option<Response> {
-    let rel = path.trim_start_matches('/');
-    let asset = safe_webroot_path(webroot, &format!("sexypickleclub/{rel}"))?;
-    if !webfs::is_file(&asset) {
-        return None;
-    }
-    let ext = asset
-        .to_string_lossy()
-        .rsplit('.')
-        .next()
-        .unwrap_or("")
-        .to_lowercase();
-    let mime = match ext.as_str() {
-        "png" => "image/png",
-        "jpg" => "image/jpeg",
-        "jpeg" => "image/jpeg",
-        "webp" => "image/webp",
-        "avif" => "image/avif",
-        "gif" => "image/gif",
-        "svg" => "image/svg+xml",
-        "ico" => "image/x-icon",
-        _ => "application/octet-stream",
-    };
-    Some(
-        Response::builder()
-            .status(axum::http::StatusCode::OK)
-            .header(header::CONTENT_TYPE, mime)
-            .header(header::CACHE_CONTROL, "public, max-age=86400")
-            .body(axum::body::Body::from(
-                webfs::read(&asset)?.as_ref().clone(),
-            ))
-            .expect("static response"),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

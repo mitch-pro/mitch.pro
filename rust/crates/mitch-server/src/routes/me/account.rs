@@ -866,52 +866,6 @@ fn me_root(state: &Arc<AppState>, headers: &HeaderMap) -> Response {
         json!({})
     };
 
-    // Server-derived fallback key from before password-wrapped backups
-    // existed (server.js:18753-18779).
-    let mut pub_key_hex: Option<String> = None;
-    let mut encrypted_private_jwk: Option<Value> = None;
-    let mut iv_hex: Option<String> = None;
-    let mut kdf_salt_hex = String::new();
-    let mut kdf_iterations: i64 = 0;
-    let mut key_history: Vec<Value> = Vec::new();
-    let mut legacy_jwk: Option<Value> = None;
-    if let Some(ref email) = email {
-        let (jwk, legacy_pub_hex) = mitch_lib::e2e::derive_user_e2e_keys(&state.id_secret, email);
-        legacy_jwk = Some(jwk);
-        let norm = auth::normalize_email(email);
-        let entry = mitch_lib::e2e::user_e2e_key_get(&state.store, &norm);
-        match entry {
-            Some(entry) if entry.is_object() => {
-                pub_key_hex = entry
-                    .get("pubKeyHex")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string);
-                encrypted_private_jwk = entry.get("encryptedPrivateJwk").cloned();
-                iv_hex = entry
-                    .get("ivHex")
-                    .and_then(|v| v.as_str())
-                    .map(str::to_string);
-                kdf_salt_hex = entry
-                    .get("kdfSaltHex")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                kdf_iterations = entry
-                    .get("kdfIterations")
-                    .and_then(|v| v.as_i64())
-                    .unwrap_or(0);
-                key_history = entry
-                    .get("history")
-                    .and_then(|v| v.as_array())
-                    .map(|a| a.iter().take(5).cloned().collect())
-                    .unwrap_or_default();
-            }
-            _ => {
-                pub_key_hex = Some(legacy_pub_hex);
-            }
-        }
-    }
-
     let my_profile = if has_email {
         mitch_lib::profiles::profile_get(&state.store, &norm)
     } else {
@@ -972,14 +926,6 @@ fn me_root(state: &Arc<AppState>, headers: &HeaderMap) -> Response {
             "canGrantPremium": can_grant_premium,
             "activeTheme": jsval::string(&jsval::or(cosmetics.get("activeTheme"), json!(""))),
             "activeAi": jsval::string(&jsval::or(cosmetics.get("activeAi"), json!(""))),
-            "jwk": legacy_jwk,
-            "legacyJwk": legacy_jwk,
-            "pubKeyHex": pub_key_hex,
-            "encryptedPrivateJwk": encrypted_private_jwk,
-            "ivHex": iv_hex,
-            "kdfSaltHex": kdf_salt_hex,
-            "kdfIterations": kdf_iterations,
-            "keyHistory": key_history,
             "premium_email": jsval_or_null(stats.get("premium_email")),
         }),
     )

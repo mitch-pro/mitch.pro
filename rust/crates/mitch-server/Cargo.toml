@@ -22,9 +22,8 @@ chrono = { workspace = true }
 url = { workspace = true }
 regex = "1"
 form_urlencoded = "1"
-# Multipart/form-data parsing for /api/dm/attachment/upload (the JS uses
-# WHATWG req.formData(); multer is the same parser axum's multipart feature
-# is built on).
+# Multipart/form-data parsing for companion uploads (multer is the same
+# parser axum's multipart feature is built on).
 multer = "3"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # WS-client bridge: /livekit/rtc → the SFU.
@@ -43,9 +42,6 @@ web-push = "0.10"
 rand = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
-# /api/e2e/join mints a per-session ECDH P-256 server keypair (the JS
-# genServerKeypair uses WebCrypto); the SecretKey type lives in AppState.
-p256 = { workspace = true }
 
 [dev-dependencies]
 # Integration tests (tests/) spawn the real binary and seed its SQLite db.

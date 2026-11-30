@@ -1,5 +1,4 @@
-//! mitch-server — the Rust HTTP core for mitch.pro / rjuhsd.school /
-//! sexypickleclub.com.
+//! mitch-server — the Rust HTTP core for mitch.pro and rjuhsd.school.
 //!
 //! `main.rs` only wires: config, State build, router assembly, serve. All
 //! handler logic lives in the per-subsystem modules (one concern per file)
@@ -141,8 +140,6 @@ async fn get_any(
     // readRequestTextLimited throw), instead of an empty body silently
     // parsing to {}.
     let cap = match uri.path() {
-        "/api/dm/attachment/upload" => crate::routes::dm::upload_body_cap(),
-        "/api/dm/send" => mitch_lib::dm::max_chat_json_body_bytes(),
         // Matrix media uploads (photos, GIFs, short videos posted in chat)
         // proxy straight through to Conduit — without a path-specific cap
         // here they fell into the 256KB default below and got silently
