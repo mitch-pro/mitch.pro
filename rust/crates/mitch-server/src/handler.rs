@@ -1322,6 +1322,16 @@ async fn handle_resolved(
                 return resp;
             }
         }
+        // Jellyfin client API (signed-in only; see docs/jellyfin.md).
+        if path.starts_with("/api/jellyfin/") {
+            if let Some(resp) = crate::routes::jellyfin::handle(
+                &state, &method, &path, headers, body_bytes, &search,
+            )
+            .await
+            {
+                return resp;
+            }
+        }
         // Beta tester hub API.
         if let Some(resp) =
             crate::routes::tester::handle(&state, &method, &path, headers, body_bytes).await

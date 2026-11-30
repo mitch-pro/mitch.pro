@@ -214,7 +214,7 @@
     var links = menu.querySelector('nav');
     // Only live pages: Casino, the leaderboard and the site tour are retired
     // (docs/deprecated-pages.md), and the schedule is the on-site /bell/ page.
-    [['/profile/', 'My profile'], ['/friends/', 'Friends'], ['/preferences/', 'Preferences'], ['/notifications/', 'Notifications'], ['/coins/?v=2', 'MitchCoins'], ['/shop/', 'Shop'], ['/inventory/', 'Inventory'], ['/vms/', 'VM Lab'], ['/music/', 'Music'], ['/bell/', 'Schedule'], ['/teachers/', 'Rate my teacher'], ['/blog/', 'Blog'], ['/invite/', 'Invite friends'], ['/feedback/', 'Feedback'], ['/support/', 'Help']].forEach(function (item) {
+    [['/profile/', 'My profile'], ['/friends/', 'Friends'], ['/preferences/', 'Preferences'], ['/notifications/', 'Notifications'], ['/coins/?v=2', 'MitchCoins'], ['/shop/', 'Shop'], ['/inventory/', 'Inventory'], ['/vms/', 'VM Lab'], ['/music/', 'Music'], ['/jellyfin/', 'Jellyfin'], ['/bell/', 'Schedule'], ['/teachers/', 'Rate my teacher'], ['/blog/', 'Blog'], ['/invite/', 'Invite friends'], ['/feedback/', 'Feedback'], ['/support/', 'Help']].forEach(function (item) {
       var link = document.createElement('a'); link.href = item[0]; link.textContent = item[1];
       if (item[0].charAt(0) === '/' && currentPath() === item[0].split('?')[0].replace(/\/$/, '')) link.setAttribute('aria-current', 'page');
       links.appendChild(link);
