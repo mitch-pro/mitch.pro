@@ -35,6 +35,11 @@ about:blank window
 The target URL is HTML-escaped (`&`→`&amp;`, `"`→`&quot;`) before it goes into
 the `srcdoc` string, so it is never spliced in unescaped.
 
+Both iframes are sized with CSS only — an inline `style` (`border:0;width:100%;
+height:100%;display:block`) on each element, with no `width`/`height` HTML
+attributes. The wrapper document's `<style>` just resets `html,body` to full
+height so the chain fills the window.
+
 `sandbox` keeps **`allow-same-origin`** (plus `allow-scripts allow-forms
 allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads
 allow-pointer-lock allow-orientation-lock allow-presentation`). `allow-same-origin`
