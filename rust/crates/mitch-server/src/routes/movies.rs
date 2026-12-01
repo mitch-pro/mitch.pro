@@ -47,7 +47,12 @@ const API_MOUNT: &str = "/proxy/movies/__api/";
 const SITE_HOST: &str = "1waves.gd";
 const SITE_ORIGIN: &str = "https://1waves.gd";
 /// Other hosts the 1waves.gd app calls from the browser. Anything else is refused.
-const API_HOSTS: &[&str] = &["api.theintrodb.org"];
+const API_HOSTS: &[&str] = &[
+    "db.1waves.gd",
+    "api.viduki.net",
+    "wsrv.nl",
+    "api.theintrodb.org",
+];
 /// Upstream cookies live in the browser under this prefix (see module docs).
 const COOKIE_PREFIX: &str = "mv_";
 const DEFAULT_INTERFACE: &str = "eth1";
@@ -598,6 +603,7 @@ pub async fn handle(
                 | "access-control-allow-credentials"
                 | "cache-control"
                 | "speculation-rules"
+                | "link"
                 | "report-to"
                 | "nel"
                 | "location"
@@ -637,7 +643,7 @@ pub async fn handle(
     if is_html {
         builder = builder.header(
             "content-security-policy",
-            "default-src 'self' https: blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https:; object-src 'none'; worker-src 'self' blob:; frame-ancestors 'self'",
+            "default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; worker-src 'self' blob:; frame-ancestors 'self'",
         );
     }
 
@@ -732,6 +738,14 @@ fn rewrite_text(content: &str, is_html: bool, is_js: bool) -> String {
             .into_owned();
     }
     out = out.replace(&format!("{SITE_ORIGIN}/"), &format!("{MOUNT}/"));
+    // Absolute links to the allowlisted API hosts (images via wsrv.nl, the
+    // backend on db.1waves.gd) go through the mount too, so the browser never
+    // contacts them. URLs JS assembles at runtime are caught by movies.js.
+    if is_html || is_js {
+        for host in API_HOSTS {
+            out = out.replace(&format!("https://{host}/"), &format!("{API_MOUNT}{host}/"));
+        }
+    }
 
     if is_html {
         out = rewrite_html(&out);
@@ -800,8 +814,14 @@ fn rewrite_js(js: &str) -> String {
     let router_re = ROUTER_RE.get_or_init(|| {
         regex::Regex::new(r"\{basename:([\w$]+)\?\.basename,getContext:").expect("static regex")
     });
+    // Next.js loads its code-split chunks from webpack's public path ("/_next/");
+    // point it at the mount so they come through the proxy.
+    let js = js.replace(
+        r#".p="/_next/""#,
+        &format!(r#".p=(window.__mitchMoviesBase||"{MOUNT}")+"/_next/""#),
+    );
     router_re
-        .replace_all(js, |caps: &regex::Captures<'_>| {
+        .replace_all(&js, |caps: &regex::Captures<'_>| {
             format!(
                 r#"{{basename:{}?.basename??(window.__mitchMoviesBase||"{MOUNT}"),getContext:"#,
                 &caps[1]

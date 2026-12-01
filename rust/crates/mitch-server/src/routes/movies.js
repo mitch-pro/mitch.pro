@@ -13,7 +13,7 @@
   window.__mitchMoviesBase = aliasBase || prefix;
   const siteOrigin = 'https://1waves.gd';
   // Other hosts the app calls (also on the server-side allowlist in movies.rs).
-  const apiHosts = ['api.theintrodb.org'];
+  const apiHosts = ['db.1waves.gd', 'api.viduki.net', 'wsrv.nl', 'api.theintrodb.org'];
   // Mitch's own scripts (presence) live at the real root and must not be moved.
   const mitchOwned = [/^\/presence\.js$/, /^\/api\/presence\//];
 
@@ -100,6 +100,18 @@
       ...descriptor,
       set(value) { descriptor.set.call(this, proxySrcset(value)); }
     });
+  }
+
+  // Next.js pushes root-relative URLs onto history; keep them inside the mount.
+  for (const name of ['pushState', 'replaceState']) {
+    const native = History.prototype[name];
+    History.prototype[name] = function(state, title, url) {
+      if (typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') &&
+          !url.startsWith(window.__mitchMoviesBase + '/') && url !== window.__mitchMoviesBase) {
+        url = window.__mitchMoviesBase + url;
+      }
+      return native.call(this, state, title, url);
+    };
   }
 
   // The upstream PWA must not register a service worker on Mitch's origin.

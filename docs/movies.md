@@ -9,9 +9,11 @@ The signed-in homepage has four equal shortcuts in `webserver/index.html`: Cloud
 | `/proxy/movies/<path>` | `https://1waves.gd/<path>` | GET, HEAD; POST under `/api/` |
 | `/proxy/movies/__api/<host>/<path>` | `https://<host>/<path>` | GET, HEAD, POST |
 
-`<host>` must be `api.theintrodb.org` (skip-intro data). Anything else is a 404, so this is never an open proxy. That includes the video: playlists (`/hls/...`) and the segment requests the player makes go through here and out the VPN.
+`<host>` must be one of `db.1waves.gd` (the site's backend), `api.viduki.net` (player provider list), `wsrv.nl` (poster images) or `api.theintrodb.org`. Anything else is a 404, so this is never an open proxy. Absolute links to these hosts in pages and scripts are rewritten to this form; URLs built at runtime are caught by `movies.js`.
 
-Not proxied, loaded by the visitor's browser directly: poster art (TMDB), YouTube trailers, and image-CDN redirects (`/api/ytthumb/...` redirects to `i.ytimg.com`).
+The embedded player (an iframe on a third-party site such as `vidy.st`) and its stream CDNs are **not** proxied yet. The page CSP blocks them (`frame-src`/`media-src` fall back to `'self'`), so playback shows nothing until the player's hosts are added and its page is rewritten. Its stream API answered 403 (Cloudflare) from the development machine even without the proxy, so this has not been verified from a VPN address.
+
+Not proxied, and blocked by the CSP: YouTube trailer thumbnails (`i.ytimg.com`), the TMDB logo, and the site's analytics/ad scripts.
 
 ## How requests are made
 
@@ -40,10 +42,14 @@ The site hands out a host-only pass cookie (`__Host-sv`). A proxy can't store th
 1waves.gd is a Next.js app built for the root of its origin. Under `/proxy/movies/` the proxy:
 
 - rewrites root-relative `src`, `href`, `action`, `poster`, `srcset`, `imageSrcSet` and CSS `url()` values and absolute `https://1waves.gd/` links to the mount, and sets a `<base>` tag;
-- gives React Router a default `basename` of `/proxy/movies` (it patches `createBrowserRouter`'s `basename:t?.basename` to `basename:t?.basename??"/proxy/movies"`), so route paths like `/movie/6977-...` stay unchanged inside the mount;
+- points webpack's public path (`.p="/_next/"`) at the mount so Next.js code-split chunks load through the proxy, and `movies.js` prefixes `history.pushState`/`replaceState` URLs;
+- keeps the old React Router `basename` patch (`rewrite_js`), which does nothing on the Next.js build;
+- drops the upstream `Link` preload header (it names root-relative URLs);
 - removes the Cloudflare bot-detection loader the edge injects into pages;
 - injects `movies.js` first in `<head>`. It wraps `fetch`, XHR, `sendBeacon`, `setAttribute` and the `src`/`href`/`srcset`/`poster`/`action` setters so URLs built at runtime (`/api/...`, `/hls/...`) go through the mount, and it stops the PWA service worker registering. Mitch's `/presence.js` and `/api/presence/*` are left alone;
-- sets a CSP that only allows the page's own scripts, which also blocks the site's third-party ad loaders (the `cno:ad` and `cno:vault` hosts in its page `<meta>` tags).
+- sets a CSP with `default-src 'self' blob: data:`, so nothing but the mount can be loaded; trackers and ad loaders are blocked.
+
+Known issue: the server HTML is rewritten but the page's embedded Next.js data is not, so React logs hydration errors (#418, #423, #425) and re-renders on the client. The site also loads `/proxy/watch_party/index.html`, which resolves to the wrong path.
 
 If 1waves.gd ships a new build, the router patch in `rewrite_js` is the thing to check. Symptoms: pages render but show "not found" or never leave the loading state, or `/proxy/movies/...` shows up as an unmatched route. The pass step (`/api/p`) currently needs no Turnstile token; if 1waves.gd turns that on (a `cno:pass` meta appears on movie pages), playback will need a real Turnstile solve on the 1waves.gd domain and won't work through any proxy.
 
