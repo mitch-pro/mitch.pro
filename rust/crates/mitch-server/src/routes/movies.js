@@ -1,4 +1,4 @@
-// Runs first inside every proxied cno.to page (injected by routes/movies.rs).
+// Runs first inside every proxied 1waves.gd page (injected by routes/movies.rs).
 // The site was built to live at the root of its own origin, so its fetches use
 // root-relative URLs and it also calls a couple of other hosts. This script keeps
 // all of that inside the /proxy/movies mount, so those requests go through Mitch
@@ -11,9 +11,9 @@
   const aliasMatch = location.pathname.match(new RegExp('^/' + uuid + '/' + uuid + '(?=/|$)', 'i'));
   const aliasBase = aliasMatch ? aliasMatch[0] : '';
   window.__mitchMoviesBase = aliasBase || prefix;
-  const siteOrigin = 'https://cno.to';
+  const siteOrigin = 'https://1waves.gd';
   // Other hosts the app calls (also on the server-side allowlist in movies.rs).
-  const apiHosts = ['v.cno.to', 'api.theintrodb.org'];
+  const apiHosts = ['api.theintrodb.org'];
   // Mitch's own scripts (presence) live at the real root and must not be moved.
   const mitchOwned = [/^\/presence\.js$/, /^\/api\/presence\//];
 

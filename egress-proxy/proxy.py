@@ -28,7 +28,7 @@ LISTEN_HOST = os.environ.get("LISTEN_HOST", "0.0.0.0")
 LISTEN_PORT = int(os.environ.get("LISTEN_PORT", "3128"))
 ALLOWED_HOSTS = {
     h.strip().lower()
-    for h in os.environ.get("ALLOWED_HOSTS", "cno.to,v.cno.to,api.theintrodb.org").split(",")
+    for h in os.environ.get("ALLOWED_HOSTS", "1waves.gd,api.theintrodb.org").split(",")
     if h.strip()
 }
 CONNECT_TIMEOUT = 10

@@ -1,4 +1,4 @@
-//! `/proxy/movies/` — the Movies page: a fixed-origin proxy for `https://cno.to`.
+//! `/proxy/movies/` — the Movies page: a fixed-origin proxy for `https://1waves.gd`.
 //!
 //! Everything upstream (the site itself, its API, its HLS streams) is fetched
 //! by this server, not by the visitor's browser, and every one of those
@@ -14,11 +14,11 @@
 //! falling back to the server's normal connection ("fail closed").
 //!
 //! What is proxied, and what is not:
-//! - `/proxy/movies/<path>` goes to `https://cno.to/<path>`: GET/HEAD anywhere,
+//! - `/proxy/movies/<path>` goes to `https://1waves.gd/<path>`: GET/HEAD anywhere,
 //!   POST under `/api/` (the site's playback pass and watch-state calls).
 //! - `/proxy/movies/__api/<host>/<path>` goes to one host in [`API_HOSTS`] (an
 //!   allowlist; this is never an open proxy), used for the stream mirror
-//!   (`v.cno.to`) and the intro-skip API.
+//!   (none today) and the intro-skip API.
 //! - Poster art (TMDB) and the player's segment CDNs are loaded by the visitor's
 //!   browser directly; the CDN hosts rotate and aren't known ahead of time.
 //!
@@ -29,7 +29,7 @@
 //! headers never leave the server. Upstream CSP and frame headers are dropped.
 //! DNS lookups use the container's normal resolver; only connections are bound.
 //!
-//! cno.to is a Vite/React single-page app built for the root of its origin.
+//! 1waves.gd is a Next.js app built for the root of its origin; the router patch below targets the old Vite/React build and is a no-op on it until reworked.
 //! HTML is rewritten to live under `/proxy/movies/` and its React Router is
 //! given that mount as `basename` (see [`rewrite_js`]). Details and the eth1
 //! requirements are in `docs/movies.md`.
@@ -44,10 +44,10 @@ use std::sync::Arc;
 const MOUNT: &str = "/proxy/movies";
 const LEGACY_MOUNT: &str = "/proxy/rivestream";
 const API_MOUNT: &str = "/proxy/movies/__api/";
-const SITE_HOST: &str = "cno.to";
-const SITE_ORIGIN: &str = "https://cno.to";
-/// Other hosts the cno.to app calls from the browser. Anything else is refused.
-const API_HOSTS: &[&str] = &["v.cno.to", "api.theintrodb.org"];
+const SITE_HOST: &str = "1waves.gd";
+const SITE_ORIGIN: &str = "https://1waves.gd";
+/// Other hosts the 1waves.gd app calls from the browser. Anything else is refused.
+const API_HOSTS: &[&str] = &["api.theintrodb.org"];
 /// Upstream cookies live in the browser under this prefix (see module docs).
 const COOKIE_PREFIX: &str = "mv_";
 const DEFAULT_INTERFACE: &str = "eth1";
@@ -790,7 +790,7 @@ fn rewrite_html(html: &str) -> String {
     )
 }
 
-/// cno.to's React Router is created without a `basename`, so under the mount it
+/// 1waves.gd's React Router is created without a `basename`, so under the mount it
 /// would see `/proxy/movies/...` as an unknown route. React Router's
 /// `createBrowserRouter(routes, opts)` forwards `opts.basename`; default it to
 /// the mount, or to the alias prefix when opened through a rotating URL alias
@@ -838,12 +838,12 @@ mod tests {
     #[test]
     fn paths_resolve_to_the_site_or_an_allowlisted_api() {
         let t = resolve_target("/proxy/movies/", "").unwrap();
-        assert_eq!(t.url, "https://cno.to/");
+        assert_eq!(t.url, "https://1waves.gd/");
         assert!(!t.is_api);
         let t = resolve_target("/proxy/movies/movie/1-toy-story", "?a=1").unwrap();
-        assert_eq!(t.url, "https://cno.to/movie/1-toy-story?a=1");
-        let t = resolve_target("/proxy/movies/__api/v.cno.to/hls/x.m3u8", "").unwrap();
-        assert_eq!(t.url, "https://v.cno.to/hls/x.m3u8");
+        assert_eq!(t.url, "https://1waves.gd/movie/1-toy-story?a=1");
+        let t = resolve_target("/proxy/movies/__api/api.theintrodb.org/v3/x", "").unwrap();
+        assert_eq!(t.url, "https://api.theintrodb.org/v3/x");
         assert!(t.is_api);
         let t = resolve_target("/proxy/movies/__api/api.theintrodb.org/v3/media", "?q=2").unwrap();
         assert_eq!(t.url, "https://api.theintrodb.org/v3/media?q=2");
@@ -852,7 +852,9 @@ mod tests {
     #[test]
     fn unlisted_hosts_and_traversal_are_refused() {
         assert!(resolve_target("/proxy/movies/__api/evil.example/x", "").is_none());
-        assert!(resolve_target("/proxy/movies/__api/v.cno.to.evil.example/x", "").is_none());
+        assert!(
+            resolve_target("/proxy/movies/__api/api.theintrodb.org.evil.example/x", "").is_none()
+        );
         assert!(resolve_target("/proxy/movies/__api/", "").is_none());
         assert!(resolve_target("/proxy/movies/../etc/passwd", "").is_none());
         assert!(resolve_target("/proxy/movies/a\\b", "").is_none());
@@ -921,7 +923,7 @@ mod tests {
         let args = curl_args(
             &Egress::Proxy("http://h:3128".into()),
             &Method::GET,
-            "https://cno.to/",
+            "https://1waves.gd/",
             &[],
             false,
         );
@@ -933,7 +935,13 @@ mod tests {
         let direct = egress_ready();
         std::env::remove_var("MOVIES_EGRESS_INTERFACE");
         assert!(matches!(direct, Ok(Egress::Direct)));
-        let args = curl_args(&Egress::Direct, &Method::GET, "https://cno.to/", &[], false);
+        let args = curl_args(
+            &Egress::Direct,
+            &Method::GET,
+            "https://1waves.gd/",
+            &[],
+            false,
+        );
         assert!(!args.join(" ").contains("--interface") && !args.join(" ").contains("--proxy"));
     }
 
@@ -942,7 +950,7 @@ mod tests {
         let args = curl_args(
             &eth1(),
             &Method::GET,
-            "https://cno.to/api/s/1?x={y}",
+            "https://1waves.gd/api/s/1?x={y}",
             &[
                 ("accept".into(), "*/*".into()),
                 ("cookie".into(), "sv=1".into()),
@@ -956,16 +964,16 @@ mod tests {
         assert!(
             joined.contains("--header accept: */*") && joined.contains("--header cookie: sv=1")
         );
-        assert!(args.ends_with(&["--url".into(), "https://cno.to/api/s/1?x={y}".into()]));
+        assert!(args.ends_with(&["--url".into(), "https://1waves.gd/api/s/1?x={y}".into()]));
         // Never follows redirects or reads config/header files.
         assert!(!args
             .iter()
             .any(|a| a == "--location" || a == "-L" || a == "--config" || a == "-K"));
         assert!(!args.contains(&"--data-binary".to_string()));
-        let post = curl_args(&eth1(), &Method::POST, "https://cno.to/api/p", &[], true);
+        let post = curl_args(&eth1(), &Method::POST, "https://1waves.gd/api/p", &[], true);
         assert!(post.join(" ").contains("--request POST --data-binary @-"));
         assert!(
-            curl_args(&eth1(), &Method::HEAD, "https://cno.to/", &[], false)
+            curl_args(&eth1(), &Method::HEAD, "https://1waves.gd/", &[], false)
                 .contains(&"--head".to_string())
         );
     }
@@ -978,7 +986,7 @@ mod tests {
         let args = curl_args(
             &eth1(),
             &Method::GET,
-            "https://cno.to/",
+            "https://1waves.gd/",
             &[
                 ("accept".into(), "ok\r\nX-Evil: 1".into()),
                 ("bad:name".into(), "v".into()),
@@ -1007,13 +1015,13 @@ mod tests {
 
     #[test]
     fn redirects_map_back_into_the_mount() {
-        let base = "https://cno.to/old";
+        let base = "https://1waves.gd/old";
         assert_eq!(
             mount_location("/new?x=1", base).as_deref(),
             Some("/proxy/movies/new?x=1")
         );
         assert_eq!(
-            mount_location("https://cno.to/a/b", base).as_deref(),
+            mount_location("https://1waves.gd/a/b", base).as_deref(),
             Some("/proxy/movies/a/b")
         );
         // Another HTTPS host (an image CDN) is for the browser to follow itself.
@@ -1021,18 +1029,18 @@ mod tests {
             mount_location("https://i.ytimg.com/vi/x.jpg", base).as_deref(),
             Some("https://i.ytimg.com/vi/x.jpg")
         );
-        assert!(mount_location("http://cno.to/x", base).is_none());
+        assert!(mount_location("http://1waves.gd/x", base).is_none());
         assert!(mount_location("javascript:alert(1)", base).is_none());
         assert_eq!(
-            mount_location("/y", "https://v.cno.to/hls/x").as_deref(),
-            Some("/proxy/movies/__api/v.cno.to/y")
+            mount_location("/y", "https://api.theintrodb.org/v3/x").as_deref(),
+            Some("/proxy/movies/__api/api.theintrodb.org/y")
         );
     }
 
     #[test]
     fn upstream_cookies_are_namespaced_both_ways() {
         let set = rewrite_set_cookie(
-            "__Host-sv=abc.def; Max-Age=21600; Path=/; Expires=Sat, 31 Oct 2026 19:37:03 GMT; HttpOnly; Secure; SameSite=Strict; Domain=cno.to",
+            "__Host-sv=abc.def; Max-Age=21600; Path=/; Expires=Sat, 31 Oct 2026 19:37:03 GMT; HttpOnly; Secure; SameSite=Strict; Domain=1waves.gd",
         )
         .unwrap();
         assert!(set.starts_with("mv___Host-sv=abc.def; Path=/proxy/movies; SameSite=Lax"));
@@ -1054,7 +1062,7 @@ mod tests {
 
     #[test]
     fn html_gets_prefix_base_runtime_and_no_cloudflare_loader() {
-        let html = r#"<html><head><link rel="stylesheet" href="/assets/a.css"><link rel="preload" as="image" imageSrcSet="/img/a.webp 480w, https://cno.to/img/b.webp 960w"></head><body><img src="/img/x.jpg"><a href="https://cno.to/movie/1">m</a><script type="module" src="/assets/index-1.js"></script><script>(function(){function c(){var b=a.contentDocument||x;}c()})();</script></body></html>"#;
+        let html = r#"<html><head><link rel="stylesheet" href="/assets/a.css"><link rel="preload" as="image" imageSrcSet="/img/a.webp 480w, https://1waves.gd/img/b.webp 960w"></head><body><img src="/img/x.jpg"><a href="https://1waves.gd/movie/1">m</a><script type="module" src="/assets/index-1.js"></script><script>(function(){function c(){var b=a.contentDocument||x;}c()})();</script></body></html>"#;
         let out = rewrite_text(html, true, false);
         assert!(out.contains(r#"<base href="/proxy/movies/">"#));
         assert!(out.contains(r#"href="/proxy/movies/assets/a.css""#));
