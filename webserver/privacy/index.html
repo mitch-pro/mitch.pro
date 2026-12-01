@@ -14,7 +14,7 @@
   <main class="legal-shell">
     <header class="legal-hero">
       <h1>Privacy</h1>
-      <p>Last updated November 12, 2026</p>
+      <p>Last updated December 1, 2026</p>
     </header>
 
     <div class="legal-layout">
@@ -36,7 +36,7 @@
       <article class="legal-content">
         <section id="overview">
           <h2>Overview</h2>
-          <p>mitch.pro is a student community with profiles, messaging, games, school-day tools, virtual coins, and moderation features. This policy covers the mitch.pro service. It does not cover independent websites or games you open through it.</p>
+          <p>mitch.pro is a student community with profiles, messaging, games, school-day tools, virtual coins, and moderation features. This policy covers the mitch.pro service. It does not cover independent websites or games you open through it. The server access logs and abuse detection described below run on shared web servers, so they apply the same way to the other sites hosted on them, such as mitchdog.com.</p>
           <p>We don’t sell personal information. The default is to collect less: if a feature works without a piece of data, we don’t store it, and when we stop storing something we delete what was already collected.</p>
         </section>
 
@@ -51,24 +51,26 @@
             <li><strong>Last active day:</strong> the day (not the time) you were last active, used to end premium after seven days of inactivity.</li>
             <li><strong>Safety records:</strong> anti-cheat flags (account, game, reason), a log of staff actions, network bans, and the consent record when you let admins open your cloud computer.</li>
             <li><strong>Support and feedback:</strong> tickets, messages, newsletter choices, and notification subscriptions.</li>
+            <li><strong>Server access log:</strong> for each request, your IP address, the time, the site and page path (without the query string), and the response code, size, and duration. It doesn’t include browser details, referrers, or search terms, and it isn’t linked to your account.</li>
+            <li><strong>Abuse-detection records:</strong> when a request trips an automated rule (for example a scanner or a login flood), the IP address, its country and network, the rule, and the site, page path, and response code involved. A browser that passes a security check gets a cookie for 6 hours; the server keeps no list of who passed.</li>
           </ul>
         </section>
 
         <section id="notkept">
           <h2>What we don’t keep</h2>
           <ul>
-            <li><strong>Browsing history.</strong> We don’t record which pages you open, or the referrers and search terms attached to requests. Site searches aren’t logged.</li>
-            <li><strong>IP addresses tied to accounts.</strong> No IP or user agent is stored with your account, sessions, anti-cheat flags, staff logs, or application logs. Requests are rate-limited by IP in memory only; that is cleared within an hour and on every restart. Network bans and the support-ticket rate limit store a keyed hash of the address, never the address.</li>
+            <li><strong>Browsing history tied to your account.</strong> No record of which pages your account opens is kept with your account. The server access log above records page paths by IP address only, for about a day. Referrers, query strings, and site searches aren’t logged.</li>
+            <li><strong>IP addresses tied to accounts.</strong> No IP or user agent is stored with your account, sessions, anti-cheat flags, staff logs, or application logs. The site’s own rate limits by IP are kept in memory only and cleared within an hour and on every restart. IP addresses do appear in the server access log and abuse-detection records described above, which aren’t linked to accounts. Network bans and the support-ticket rate limit store a keyed hash of the address, never the address.</li>
             <li><strong>Presence.</strong> Whether you’re online, what page you’re on, and your activity exist only in server memory, never in a database or file. After a restart everyone shows as offline.</li>
             <li><strong>Trackers.</strong> No analytics, advertising, or social-media scripts run on our pages.</li>
           </ul>
-          <p>Staff can’t see raw IP addresses, because none are stored anywhere a staff tool reads.</p>
+          <p>Staff tools on the site can’t show raw IP addresses, because none are stored anywhere they read. The server access log and abuse-detection records can be read only by whoever administers the servers themselves.</p>
         </section>
 
         <section id="use">
           <h2>How we use information</h2>
           <p>To sign you in, show profiles, deliver messages, sync settings and game progress, run rewards, answer support requests, prevent abuse, enforce community rules, investigate reports, and keep the service running.</p>
-          <p>Automated controls may rate-limit requests, reject suspicious activity, or restrict an account. Administrators may review reports and the limited records listed above when investigating safety or reliability problems.</p>
+          <p>Server access logs feed automated abuse detection, which rate-limits requests, asks for a security check, or temporarily blocks addresses that scan for vulnerabilities or flood sign-in pages. Automated controls may also reject suspicious activity or restrict an account. Administrators may review reports and the limited records listed above when investigating safety or reliability problems.</p>
         </section>
 
         <section id="visibility">
@@ -101,6 +103,8 @@
             <li>Account and profile data: until you delete your account.</li>
             <li>Login sessions: until they expire or you sign out.</li>
             <li>Application error logs: 30 days. They contain no IP addresses.</li>
+            <li>Server access log: about 24 hours.</li>
+            <li>Abuse-detection records: up to 7 days. Automatic blocks last from 10 minutes to 7 days.</li>
             <li>Anti-cheat flags: 90 days, newest 1,000 kept.</li>
             <li>Cloud computer audit log: 180 days. Usage samples: 30 days. Admin access grants: 24 hours.</li>
             <li>Resolved support tickets: 90 days after the last activity. The hashed IP on a ticket is cleared after one day.</li>
