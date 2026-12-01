@@ -29,7 +29,8 @@ mitch.pro/
 │   │   ├── mitch-lib/       # Shared domain logic, SQLite storage, auth, and crypto
 │   │   └── mitch-mail/      # Outbound SMTP and inbound IMAP mail service
 │   └── Dockerfile
-├── webserver/               # Static HTML/CSS/JS pages, Cinny (matrix/), and noVNC (novnc/)
+├── matrix-client/           # Cinny chat client source (built into webserver/matrix/)
+├── webserver/               # Static HTML/CSS/JS pages, built Cinny (matrix/), and noVNC (novnc/)
 ├── data/                    # Runtime SQLite DB (mitchpro.db), seed catalogs, and example configs
 ├── caddy/                   # Reverse proxy config for blue/green deploys and security headers
 ├── sql-sync/                # Litestream sidecar for optional RAM-disk SQLite replication
@@ -130,7 +131,7 @@ See [`tests/README.md`](tests/README.md) for details on the Rust integration tes
 ## Third-Party & Open Source Credits
 
 - **[Conduit](https://gitlab.com/famedly/conduit)** — Matrix homeserver powering chat (Apache-2.0).
-- **[Cinny](https://github.com/cinnyapp/cinny)** — Matrix web client in `webserver/matrix/` (AGPL-3.0; see [`webserver/matrix/LICENSE`](webserver/matrix/LICENSE)).
+- **[Cinny](https://github.com/cinnyapp/cinny)** — Matrix web client; source with site changes in `matrix-client/`, built into `webserver/matrix/` (AGPL-3.0; see [`webserver/matrix/LICENSE`](webserver/matrix/LICENSE) and `docs/matrix-client.md`).
 - **[LiveKit](https://livekit.io)** — WebRTC SFU for Matrix voice and video calls (Apache-2.0).
 - **[noVNC](https://novnc.com)** — In-browser VNC client in `webserver/novnc/` (MPL-2.0).
 - **[Litestream](https://litestream.io)** — Streaming SQLite replication sidecar in `sql-sync/` (Apache-2.0).

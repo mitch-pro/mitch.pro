@@ -1,0 +1,169 @@
+diff --git a/node_modules/matrix-js-sdk/lib/browser-index.js b/node_modules/matrix-js-sdk/lib/browser-index.js
+index 1987da9..243b271 100644
+--- a/node_modules/matrix-js-sdk/lib/browser-index.js
++++ b/node_modules/matrix-js-sdk/lib/browser-index.js
+@@ -16,7 +16,8 @@ limitations under the License.
+ 
+ import * as matrixcs from "./matrix.js";
+ if (globalThis.__js_sdk_entrypoint) {
+-  throw new Error("Multiple matrix-js-sdk entrypoints detected!");
++  // mitch.pro: warn instead of crashing when a stale cached chunk loads a second copy.
++  console.warn("Multiple matrix-js-sdk entrypoints detected!");
+ }
+ globalThis.__js_sdk_entrypoint = true;
+ 
+diff --git a/node_modules/matrix-js-sdk/lib/index.js b/node_modules/matrix-js-sdk/lib/index.js
+index be6354f..1f79fb3 100644
+--- a/node_modules/matrix-js-sdk/lib/index.js
++++ b/node_modules/matrix-js-sdk/lib/index.js
+@@ -16,7 +16,8 @@ limitations under the License.
+ 
+ import * as matrixcs from "./matrix.js";
+ if (globalThis.__js_sdk_entrypoint) {
+-  throw new Error("Multiple matrix-js-sdk entrypoints detected!");
++  // mitch.pro: warn instead of crashing when a stale cached chunk loads a second copy.
++  console.warn("Multiple matrix-js-sdk entrypoints detected!");
+ }
+ globalThis.__js_sdk_entrypoint = true;
+ export * from "./matrix.js";
+diff --git a/node_modules/matrix-js-sdk/lib/rust-crypto/RoomEncryptor.js b/node_modules/matrix-js-sdk/lib/rust-crypto/RoomEncryptor.js
+index 71a2aca..ee50871 100644
+--- a/node_modules/matrix-js-sdk/lib/rust-crypto/RoomEncryptor.js
++++ b/node_modules/matrix-js-sdk/lib/rust-crypto/RoomEncryptor.js
+@@ -228,20 +228,10 @@ export class RoomEncryptor {
+       if (typeof _this3.encryptionSettings.rotation_period_msgs === "number") {
+         rustEncryptionSettings.rotationPeriodMessages = BigInt(_this3.encryptionSettings.rotation_period_msgs);
+       }
+-      switch (deviceIsolationMode.kind) {
+-        case DeviceIsolationModeKind.AllDevicesIsolationMode:
+-          {
+-            var _this3$room$getBlackl;
+-            // When this.room.getBlacklistUnverifiedDevices() === null, the global settings should be used
+-            // See Room#getBlacklistUnverifiedDevices
+-            var onlyAllowTrustedDevices = (_this3$room$getBlackl = _this3.room.getBlacklistUnverifiedDevices()) !== null && _this3$room$getBlackl !== void 0 ? _this3$room$getBlackl : globalBlacklistUnverifiedDevices;
+-            rustEncryptionSettings.sharingStrategy = CollectStrategy.deviceBasedStrategy(onlyAllowTrustedDevices, deviceIsolationMode.errorOnVerifiedUserProblems);
+-          }
+-          break;
+-        case DeviceIsolationModeKind.OnlySignedDevicesIsolationMode:
+-          rustEncryptionSettings.sharingStrategy = CollectStrategy.identityBasedStrategy();
+-          break;
+-      }
++      // mitch.pro: always share room keys with every device of every member,
++      // verified or not, and never fail on verification problems. Devices are
++      // not cross-verified on this site (docs/matrix-e2ee.md).
++      rustEncryptionSettings.sharingStrategy = CollectStrategy.deviceBasedStrategy(false, false);
+       yield logDuration(logger, "shareRoomKey", /*#__PURE__*/_asyncToGenerator(function* () {
+         var shareMessages = yield _this3.olmMachine.shareRoomKey(new RoomId(_this3.room.roomId),
+         // safe to pass without cloning, as it's not reused here (before or after)
+diff --git a/node_modules/matrix-js-sdk/lib/rust-crypto/index.js b/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
+index d8a2081..51d726b 100644
+--- a/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
++++ b/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
+@@ -82,8 +82,25 @@ function _initOlmMachine() {
+     }
+ 
+     // Disable room key requests, per https://github.com/vector-im/element-web/issues/26524.
++    // mitch.pro: also never forward keys to other devices. A new device gets old
++    // history only from the server backup, with the passphrase or recovery key.
+     olmMachine.roomKeyRequestsEnabled = false;
++    olmMachine.roomKeyForwardingEnabled = false;
+     var rustCrypto = new RustCrypto(logger, olmMachine, http, userId, deviceId, secretStorage, cryptoCallbacks, enableEncryptedStateEvents);
++    // mitch.pro: handles for the site's e2ee-backup.js.
++    try {
++      window.__mxCrypto = rustCrypto;
++      window.__mxOlm = olmMachine;
++    } catch (_) {}
++    // mitch.pro: mark this device as locally trusted.
++    try {
++      olmMachine.getDevice(new RustSdkCryptoJs.UserId(userId), new RustSdkCryptoJs.DeviceId(deviceId)).then(device => {
++        if (device) {
++          device.setLocalTrust(RustSdkCryptoJs.LocalTrust.Verified);
++          device.free();
++        }
++      }).catch(() => {});
++    } catch (_) {}
+     yield olmMachine.registerRoomKeyUpdatedCallback(sessions => rustCrypto.onRoomKeysUpdated(sessions));
+     yield olmMachine.registerRoomKeysWithheldCallback(withheld => rustCrypto.onRoomKeysWithheld(withheld));
+     yield olmMachine.registerUserIdentityUpdatedCallback(userId => rustCrypto.onUserIdentityUpdated(userId));
+diff --git a/node_modules/matrix-js-sdk/lib/rust-crypto/rust-crypto.js b/node_modules/matrix-js-sdk/lib/rust-crypto/rust-crypto.js
+index 217e159..07d3863 100644
+--- a/node_modules/matrix-js-sdk/lib/rust-crypto/rust-crypto.js
++++ b/node_modules/matrix-js-sdk/lib/rust-crypto/rust-crypto.js
+@@ -46,7 +46,15 @@ import { decodeBase64, encodeBase64 } from "../base64.js";
+ import { OutgoingRequestsManager } from "./OutgoingRequestsManager.js";
+ import { PerSessionKeyBackupDownloader } from "./PerSessionKeyBackupDownloader.js";
+ import { DehydratedDeviceManager } from "./DehydratedDeviceManager.js";
+-import { VerificationMethod } from "../types.js";
++// mitch.pro: the crypto chunk imports VerificationMethod from the main chunk
++// in a cycle, so it can be undefined when this module runs. Use the string
++// values directly.
++var VerificationMethod = {
++  Sas: "m.sas.v1",
++  ShowQrCode: "m.qr_code.show.v1",
++  ScanQrCode: "m.qr_code.scan.v1",
++  Reciprocate: "m.reciprocate.v1"
++};
+ import { keyFromAuthData } from "../common-crypto/key-passphrase.js";
+ import { getHttpUriForMxc } from "../content-repo.js";
+ var ALL_VERIFICATION_METHODS = [VerificationMethod.Sas, VerificationMethod.ScanQrCode, VerificationMethod.ShowQrCode, VerificationMethod.Reciprocate];
+@@ -1505,11 +1513,7 @@ export class RustCrypto extends TypedEventEmitter {
+       var logger = new LogSpan(_this58.logger, "shareRoomHistoryWithUser(".concat(roomId, ", ").concat(userId, ")"));
+ 
+       // 0. We can only share room history if our user has set up cross-signing.
+-      var identity = yield _this58.getOwnIdentity();
+-      if (!(identity !== null && identity !== void 0 && identity.isVerified())) {
+-        logger.warn("Not sharing message history as the current device is not verified by our cross-signing identity");
+-        return;
+-      }
++      // mitch.pro: share history even when this device isn't cross-signed.
+       logger.info("Sharing message history");
+ 
+       // 1. Download keys from backup.
+@@ -1839,8 +1843,10 @@ export class RustCrypto extends TypedEventEmitter {
+       // Ignore all events that aren't member updates.
+       return;
+     }
+-    if (event.getStateKey() !== this.olmMachine.userId.toString() && event.getContent().membership !== KnownMembership.Join) {
+-      this.logger.info("Rotating session for room ".concat(event.getRoomId(), " due to member leaving the room"));
++    // mitch.pro: rotate on every membership change by someone else (joins
++    // too), so the next message is shared with the current member list.
++    if (event.getStateKey() !== this.olmMachine.userId.toString()) {
++      this.logger.info("Rotating session for room ".concat(event.getRoomId(), " due to member change"));
+       this.forceDiscardSession(event.getRoomId());
+     }
+   }
+@@ -1955,6 +1961,13 @@ export class RustCrypto extends TypedEventEmitter {
+     return _asyncToGenerator(function* () {
+       _this69.emit(CryptoEvent.WillUpdateDevices, userIds, false);
+       _this69.emit(CryptoEvent.DevicesUpdated, userIds, false);
++      // mitch.pro: start a new session in every room when device lists change,
++      // so a newly signed-in device gets the keys for the next message.
++      for (var roomId in _this69.roomEncryptors) {
++        try {
++          yield _this69.forceDiscardSession(roomId);
++        } catch (_) {}
++      }
+     })();
+   }
+ 
+diff --git a/node_modules/matrix-js-sdk/lib/rust-crypto/verification.js b/node_modules/matrix-js-sdk/lib/rust-crypto/verification.js
+index 37c842e..e9c3dab 100644
+--- a/node_modules/matrix-js-sdk/lib/rust-crypto/verification.js
++++ b/node_modules/matrix-js-sdk/lib/rust-crypto/verification.js
+@@ -23,7 +23,15 @@ import { VerificationPhase, VerificationRequestEvent, VerifierEvent } from "../c
+ import { TypedEventEmitter } from "../models/typed-event-emitter.js";
+ import { TypedReEmitter } from "../ReEmitter.js";
+ import { EventType, MsgType } from "../@types/event.js";
+-import { VerificationMethod } from "../types.js";
++// mitch.pro: the crypto chunk imports VerificationMethod from the main chunk
++// in a cycle, so it can be undefined when this module runs. Use the string
++// values directly.
++var VerificationMethod = {
++  Sas: "m.sas.v1",
++  ShowQrCode: "m.qr_code.show.v1",
++  ScanQrCode: "m.qr_code.scan.v1",
++  Reciprocate: "m.reciprocate.v1"
++};
+ /**
+  * An incoming, or outgoing, request to verify a user or a device via cross-signing.
+  *
