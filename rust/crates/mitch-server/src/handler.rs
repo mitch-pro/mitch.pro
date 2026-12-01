@@ -1711,7 +1711,7 @@ async fn handle_resolved(
     // Outside accounts a moderator hasn't approved don't get the chat client
     // (SSO refuses them a token too; see matrix_cookie_access). Static assets
     // stay reachable since they hold no chat content.
-    if is_matrix_client_page(&path) {
+    if is_matrix_client_page(&path) || is_chat_client_page(&path) {
         use crate::routes::matrix::{
             approval_needed_page, matrix_cookie_access, MatrixCookieAccess,
         };
@@ -2016,6 +2016,13 @@ fn is_matrix_client_page(path: &str) -> bool {
         Some((_, ext)) => !ASSET_EXTS.iter().any(|a| ext.eq_ignore_ascii_case(a)),
         None => true,
     }
+}
+
+/// True for the HTML page of the `/chat/` client. Its scripts, styles and
+/// the vendored crypto module are static files with no chat content, so only
+/// the page itself goes through the approval gate.
+fn is_chat_client_page(path: &str) -> bool {
+    matches!(path, "/chat" | "/chat/" | "/chat/index.html")
 }
 
 fn html_response(html: String) -> Response {
@@ -2730,7 +2737,22 @@ mod host_tests {
 
 #[cfg(test)]
 mod matrix_page_tests {
-    use super::is_matrix_client_page;
+    use super::{is_chat_client_page, is_matrix_client_page};
+
+    #[test]
+    fn chat_page_is_gated_but_its_scripts_are_not() {
+        for page in ["/chat", "/chat/", "/chat/index.html"] {
+            assert!(is_chat_client_page(page), "{page} should be gated");
+        }
+        for asset in [
+            "/chat/js/app.js",
+            "/chat/chat.css",
+            "/chat/vendor/matrix-sdk-crypto-wasm-19.0.1/index.js",
+            "/chatroom/",
+        ] {
+            assert!(!is_chat_client_page(asset), "{asset} should not be gated");
+        }
+    }
 
     #[test]
     fn client_pages_are_gated_but_assets_are_not() {

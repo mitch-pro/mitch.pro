@@ -73,11 +73,11 @@ pub fn sections(webroot: &std::path::Path) -> Vec<String> {
 /// Today's root UUID and the section UUIDs, for `GET /api/alias`.
 pub fn today(secret: &[u8], webroot: &std::path::Path, now_ms: i64) -> serde_json::Value {
     let day = day_number(now_ms);
-    // Matrix chat can't run under a prefix (its client and homeserver URLs are
-    // fixed to /matrix/), so it is never handed out; see `is_matrix`.
+    // Chat can't run under a prefix (its client and homeserver URLs are fixed
+    // root paths), so neither chat section is handed out; see `is_matrix`.
     let map: BTreeMap<String, String> = sections(webroot)
         .into_iter()
-        .filter(|s| s != "matrix")
+        .filter(|s| s != "matrix" && s != "chat")
         .map(|s| {
             let t = section_token(secret, day, &s);
             (s, t)
@@ -122,10 +122,14 @@ pub fn resolve(
     Some(format!("/{tail}"))
 }
 
-/// True for the Matrix chat paths, which are redirected to the real URL
-/// instead of being served under an alias.
+/// True for the chat client paths (`/matrix/` and `/chat/`), which are
+/// redirected to the real URL instead of being served under an alias: both
+/// clients load their scripts and the homeserver API from fixed root paths.
 pub fn is_matrix(path: &str) -> bool {
-    path == "/matrix" || path.starts_with("/matrix/")
+    path == "/matrix"
+        || path.starts_with("/matrix/")
+        || path == "/chat"
+        || path.starts_with("/chat/")
 }
 
 /// The site CSP Caddy adds to every page outside `/proxy/*` and `/games/*`
@@ -203,6 +207,7 @@ mod tests {
         let mx = section_token(key, day, "matrix");
         assert_eq!(r(&format!("/{root}/{mx}/")).unwrap(), "/matrix/");
         assert!(is_matrix("/matrix/") && is_matrix("/matrix") && !is_matrix("/matrixx"));
+        assert!(is_matrix("/chat/") && is_matrix("/chat") && !is_matrix("/chatroom"));
         assert!(today(key, &dir, NOW)["sections"].get("matrix").is_none());
         assert!(r(&format!("/{}/{gp}/", root_token(b"other", day))).is_none());
         // A section UUID from another day does not match this root.
