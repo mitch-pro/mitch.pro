@@ -56,18 +56,17 @@ index 71a2aca..ee50871 100644
          var shareMessages = yield _this3.olmMachine.shareRoomKey(new RoomId(_this3.room.roomId),
          // safe to pass without cloning, as it's not reused here (before or after)
 diff --git a/node_modules/matrix-js-sdk/lib/rust-crypto/index.js b/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
-index d8a2081..367b52e 100644
+index d8a2081..51d726b 100644
 --- a/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
 +++ b/node_modules/matrix-js-sdk/lib/rust-crypto/index.js
 @@ -82,8 +82,25 @@ function _initOlmMachine() {
      }
  
      // Disable room key requests, per https://github.com/vector-im/element-web/issues/26524.
--    olmMachine.roomKeyRequestsEnabled = false;
-+    // mitch.pro: re-enabled. Devices request and forward missing room keys to
-+    // each other, since devices are not cross-verified here.
-+    olmMachine.roomKeyRequestsEnabled = true;
-+    olmMachine.roomKeyForwardingEnabled = true;
++    // mitch.pro: also never forward keys to other devices. A new device gets old
++    // history only from the server backup, with the passphrase or recovery key.
+     olmMachine.roomKeyRequestsEnabled = false;
++    olmMachine.roomKeyForwardingEnabled = false;
      var rustCrypto = new RustCrypto(logger, olmMachine, http, userId, deviceId, secretStorage, cryptoCallbacks, enableEncryptedStateEvents);
 +    // mitch.pro: handles for the site's e2ee-backup.js.
 +    try {

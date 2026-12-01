@@ -83,8 +83,10 @@ These change end-to-end encryption behaviour. Keep them in sync with
   device isn't cross-signed.
 - A room's session rotates on any membership change by someone else and in
   every room whenever device lists change, so new devices get the next keys.
-- Room key requests and forwarding are on; the device marks itself locally
-  trusted; `window.__mxCrypto`/`window.__mxOlm` are exposed for `e2ee-backup.js`.
+- Room key requests and forwarding are off, so devices never send old keys to
+  each other; old history comes only from the passphrase-protected backup.
+- The device marks itself locally trusted; `window.__mxCrypto`/`window.__mxOlm`
+  are exposed for `e2ee-backup.js`.
 - `VerificationMethod` is inlined in the crypto modules: the crypto chunk
   imports it from the main chunk in a cycle, where it can be undefined.
 - A second matrix-js-sdk entrypoint logs a warning instead of throwing.

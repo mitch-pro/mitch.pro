@@ -246,7 +246,7 @@ export function CreateRoomForm({
             >
               <SettingTile
                 title="End-to-End Encryption"
-                description="Only people in the conversation can read messages. Your backup passphrase or another signed-in device restores them on a new device."
+                description="Only people in the conversation can read messages. Your backup passphrase or recovery key restores them on a new device."
                 after={
                   <Switch
                     variant="Primary"

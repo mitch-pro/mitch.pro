@@ -1,4 +1,4 @@
-# Matrix chat: encrypted-message backup and device transfer
+# Matrix chat: encrypted-message backup
 
 Why: encrypted rooms were easy to lose. Room keys live in the browser's
 IndexedDB, so clearing site data or signing in on a new device left old
@@ -12,14 +12,13 @@ Three pieces make it recoverable:
 | :--- | :--- |
 | Server-side key backup (Conduit `room_keys` API) | `routes/matrix.rs` (gateway forwards it; the old 404 stub for `room_keys/version` is gone) |
 | First cross-signing upload authorised by the server | `routes/matrix.rs`: `auto_auth_first_cross_signing_upload` |
-| Backup setup, device transfer, restore UI | `webserver/matrix/e2ee-backup.js`, styles at the end of `matrix-galaxy.css` |
+| Backup setup and restore UI | `webserver/matrix/e2ee-backup.js`, styles at the end of `matrix-galaxy.css` |
 
 ## Client behavior (`e2ee-backup.js`)
 
 The script is loaded in `webserver/matrix/index.html` before the Cinny bundle.
 Cinny exposes its `MatrixClient` as `window.__mxClient`; the script defines a
-setter on that property so it attaches its to-device listener before the first
-sync. It also wraps `client.cryptoCallbacks.getSecretStorageKey` so keys the
+setter on that property so it attaches before the first sync. It also wraps `client.cryptoCallbacks.getSecretStorageKey` so keys the
 user typed into this script are visible to the SDK.
 
 On each page load, after the first sync:
@@ -27,8 +26,7 @@ On each page load, after the first sync:
 | State | What the user sees |
 | :--- | :--- |
 | No secret storage on the account | Setup dialog (once a day, "Not now" snoozes) plus a "backup is off" card |
-| Secret storage exists, this device isn't cross-signed | The device asks the account's other devices for a transfer; a card offers passphrase or recovery key instead |
-| Same, but no other device exists | Dialog asking for the passphrase or recovery key |
+| Secret storage exists, this device isn't cross-signed | Dialog (once per device) and a card asking for the passphrase or recovery key |
 | Verified, backup not running | Card to turn it on (needs passphrase or recovery key) |
 
 ### Setup
@@ -45,8 +43,7 @@ is sent to the server.
 ### Cards, dismissal and adding a passphrase
 
 Status cards have an x. Dismissing one hides that kind of card on this device
-for a week (`mitch_e2ee_dismiss_<state>_<user>` in localStorage). Request cards
-for a transfer have Decline instead.
+for a week (`mitch_e2ee_dismiss_<state>_<user>` in localStorage).
 
 A backup made without a passphrase (for example by Cinny's own setup, which
 only produces a recovery key) is detected from the secret-storage key
@@ -59,36 +56,18 @@ for the current recovery key first. "I don't have my recovery key" replaces the
 backup entirely (new cross-signing keys, new backup; asks for the site password and warns that
 history only in the old backup is lost).
 
-### Device transfer
+### Old history on a new device
 
-Message types (to-device, own user only):
+The only way a new device gets keys for messages sent before it signed in is
+the server-side backup, unlocked with the passphrase or recovery key. Devices
+never hand keys to each other: there is no device-to-device transfer, and the
+matrix-js-sdk patch keeps room key requests and forwarding off
+(`roomKeyRequestsEnabled`/`roomKeyForwardingEnabled = false`). Messages sent
+after a device signs in are encrypted to it as usual.
 
-| Type | Sent by | Encrypted | Content |
-| :--- | :--- | :--- | :--- |
-| `com.mitch.e2ee.transfer_request` | new device, to `*` of its own user | no | `request_id`, `device_id`, `client_ts`, `summary` ("Chrome on Windows") |
-| `com.mitch.e2ee.transfer_response` | existing device | no | `request_id`, `status: "declined"` |
-| `com.mitch.e2ee.transfer_keys` | existing device | yes (Olm) | `request_id`, `chunk_index`, `chunk_count`, `total_sessions`, `sessions[]`, first chunk also `backup: { version, key }` |
-
-1. The new device sends a request (at most once per 6 hours while unverified).
-   Requests queue on the homeserver, so a device that is offline gets the card
-   when it next syncs. Pending requests are kept in localStorage until answered
-   and expire after 14 days.
-2. A device that is already set up shows a card: browser summary (reported by
-   the new device, so display-only), plus the device name and last-seen IP from
-   the homeserver when it has them.
-3. On "Transfer messages" it cross-signs the new device (`crossSignDevice`),
-   exports its room keys, and sends them in ~48 KB encrypted chunks along with
-   the backup decryption key.
-4. The new device accepts `transfer_keys` only if it was Olm-encrypted, sent by
-   its own user, and matches the `request_id` it generated. It imports each chunk,
-   stores the backup key, enables backup and then pulls anything else from the
-   server backup.
-
-Trust model: approval on an existing device is the user's proof, like emoji
-verification but without the comparison step. The request text is untrusted
-(a stolen access token could send one), so all fields are validated and
-rendered as text only, and the card tells the user how to remove an unknown
-device.
+An earlier version had existing devices send their keys to a new device on
+approval (`com.mitch.e2ee.transfer_*` to-device messages). It was removed; the
+script deletes its leftover localStorage entries on load.
 
 ### Restore by passphrase or recovery key
 
@@ -143,16 +122,15 @@ skips the call when the node is no longer where React expects it.
 
 ## Related behavior
 
-- `index.html` calls `/api/matrix/devices/prune-stale` with `maxAgeDays: 30`
-  (was 7) so a device that hasn't been opened for a week can still approve a
-  transfer. The server also prunes devices that report no `last_seen_ts`; if
+- `index.html` calls `/api/matrix/devices/prune-stale` with `maxAgeDays: 30`.
+  The server also prunes devices that report no `last_seen_ts`; if
   Conduit doesn't fill that in, other devices will not survive a day.
 
 ## Tests
 
-- `tests/test_e2ee_backup.mjs`: recovery-key encoding, request validation,
-  chunking (`node tests/test_e2ee_backup.mjs`).
+- `tests/test_e2ee_backup.mjs`: recovery-key encoding
+  (`node tests/test_e2ee_backup.mjs`).
 - `routes::matrix::tests`: upload path matching, `auth` injection, master-key
   detection.
-- The dialogs and transfer flow have no automated end-to-end test; check them on
-  the dev server with two browsers signed in to the same account.
+- The dialogs have no automated end-to-end test; check them on the dev server
+  by signing in from a second browser and restoring with the passphrase.

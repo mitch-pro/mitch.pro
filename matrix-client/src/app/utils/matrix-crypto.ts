@@ -2,7 +2,7 @@ import { CryptoApi } from 'matrix-js-sdk/lib/crypto-api';
 
 // mitch.pro: every device is treated as verified, so Cinny never shows
 // "unverified device" warnings or verification prompts. Keys move between a
-// user's devices through the site's own backup/transfer flow instead
+// user's devices only through the site's passphrase backup
 // (docs/matrix-e2ee.md). Upstream returns
 // `(await api.getDeviceVerificationStatus(userId, deviceId))?.crossSigningVerified ?? null`.
 export const verifiedDevice = async (
