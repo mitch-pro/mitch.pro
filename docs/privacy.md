@@ -9,12 +9,13 @@ start and removes it (every step is idempotent).
 ## Not kept
 
 - **Browsing history.** No record of which pages an account opens, request
-  paths tied to an account, referrers or query strings. The per-ping session
+  paths tied to an account, referrers or query strings. (The edge access log
+  below records path + IP, not linked to an account.) The per-ping session
   log (`sessions.json`) and the admin views built on it are gone.
 - **IP addresses tied to accounts.** No "last known IP", no IP or user agent
   on login sessions, no IP in cheat logs, staff action logs or application
-  logs. Requests are rate-limited by IP in memory only (cleared within an hour,
-  gone on restart).
+  logs. The app's own rate limiter keys by IP in memory only (cleared within an
+  hour, gone on restart). IPs do exist in the infrastructure logs below.
 - **Presence.** Online/offline, current page, activity ("Chatting in Matrix"),
   and per-tab state live in server memory only. After a restart everyone shows
   as offline until they're seen again. See [presence.md](presence.md).
@@ -52,7 +53,17 @@ start and removes it (every step is idempotent).
 | Saved Jellyfin password | `jellyfin_credentials` (mode, Jellyfin username, encrypted password) | The user's choice at sign-in: sealed with the master key so the server can renew sessions, or encrypted under the user's own passphrase (not readable by the server), or not stored at all ([jellyfin.md](jellyfin.md)) | Until the user changes the choice, forgets it, signs out, loses access, or the account is deleted |
 | Seerr session | `seerr_sessions` (sealed session cookie, Seerr user id) | Making requests in Seerr for the user. Requests themselves live in Seerr | Until sign-out, Seerr expires it (30 days), access is revoked, or the account is deleted |
 | Saved song audio | `music_audio_files` plus the audio store (no account on the file) | Plays kept songs without a YouTube lookup | Deleted within minutes once no one keeps the song |
+| Edge access log | Caddy access log on the reverse-proxy VM (outside this repo); covers every site behind it, not only mitch.pro | Abuse detection (CrowdSec). Fields: client IP, method, host, path without query, protocol, status, size, duration. No request/response headers, TLS details, source port or query string | 10 MiB × 5 files, rotated files purged after 24h by a systemd timer |
+| Abuse-detection records | CrowdSec database on the edge VM (outside this repo) | Alerts and ban/captcha decisions: IP, country/AS, scenario, host, path, status, method | 7 days (`max_age: 7d`; the ban ladder counts decisions over 168h). Bans 10 min to 7 days |
+| Captcha pass | `crowdsec_captcha_cookie` browser cookie set by the edge, nothing kept server-side | Skip the captcha after passing it | 6 hours |
 | Admin unlock | `mitch_admin_unlock` cookie, nothing stored on the server | One passphrase entry for several hours instead of per page ([admin-panel.md](admin-panel.md)) | 8 hours, or until lock/logout/passphrase change |
+
+## Infrastructure outside this repo
+
+The app writes no IPs, but the edge in front of it does (HAProxy + CrowdSec,
+then Caddy). Those configs live on the VMs, not here. When the edge logging
+changes (fields, retention, a log shipper such as Loki receiving a copy),
+update the table above and the policy page.
 
 ## Public policy page
 
@@ -74,8 +85,9 @@ reCAPTCHA, Google Fonts, Open-Meteo); add a new one there before shipping it.
   a number only: no list of who is online is shown to staff.
 - A member's VM is opened only by them and the site owner, unless they allow
   admins in ([vm-access.md](vm-access.md)).
-- Staff never see raw IP addresses: none are stored where a staff view could
-  read them.
+- Staff never see raw IP addresses through the site: none are stored where a
+  staff view could read them. The edge access log and CrowdSec database hold
+  raw IPs and are readable only with shell access to the infrastructure VMs.
 
 ## Adding something new
 
