@@ -706,10 +706,13 @@ pre,
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Cinny's text boxes (folds Input: ._1rrvnjm8 wrapper, ._1rrvnjmr inner
+   input) show focus on the wrapper. Ringing the bare inner input drew a second
+   outline offset from the box, starting after the search icon. */
 #root button:focus-visible,
 #root [role='button']:focus-visible,
 #root a:focus-visible,
-#root input:focus-visible,
+#root input:not(._1rrvnjmr):focus-visible,
 #root textarea:focus-visible {
   outline: 2px solid var(--t-ac) !important;
   outline-offset: 2px !important;
