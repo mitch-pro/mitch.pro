@@ -150,6 +150,15 @@ export const readPowerLevel: ReadPowerLevelAPI = {
     if (events && eventType && typeof events[eventType] === 'number') {
       return events[eventType];
     }
+    // mitch.pro: rooms don't list the MatrixRTC call state events, so without
+    // this everyone below state_default lost the call button. The homeserver
+    // still enforces the room's real power levels.
+    if (
+      eventType?.startsWith('org.matrix.msc3401.call') ||
+      eventType?.startsWith('org.matrix.msc4143.rtc')
+    ) {
+      return 0;
+    }
     return stateDefault ?? DEFAULT_POWER_LEVELS.state_default;
   },
   action: (powerLevels, action) => {

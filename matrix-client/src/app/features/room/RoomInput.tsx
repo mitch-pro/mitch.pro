@@ -594,13 +594,17 @@ export const RoomInput = forwardRef<HTMLDivElement, RoomInputProps>(
           }
           after={
             <>
+              {/* mitch.pro: the formatting toggle is a "more" button that
+                  highlights while the toolbar is open. */}
               <IconButton
-                variant="SurfaceVariant"
+                variant={toolbar ? 'Primary' : 'SurfaceVariant'}
                 size="300"
                 radii="300"
                 onClick={() => setToolbar(!toolbar)}
+                aria-label="Formatting & options"
+                title="Formatting & options"
               >
-                <Icon src={toolbar ? Icons.AlphabetUnderline : Icons.Alphabet} />
+                <Icon src={Icons.HorizontalDots} />
               </IconButton>
               <UseStateProvider initial={undefined}>
                 {(emojiBoardTab: EmojiBoardTab | undefined, setEmojiBoardTab) => (
@@ -635,22 +639,11 @@ export const RoomInput = forwardRef<HTMLDivElement, RoomInputProps>(
                       />
                     }
                   >
-                    {!hideStickerBtn && (
-                      <IconButton
-                        aria-pressed={emojiBoardTab === EmojiBoardTab.Sticker}
-                        onClick={() => setEmojiBoardTab(EmojiBoardTab.Sticker)}
-                        variant="SurfaceVariant"
-                        size="300"
-                        radii="300"
-                      >
-                        <Icon
-                          src={Icons.Sticker}
-                          filled={emojiBoardTab === EmojiBoardTab.Sticker}
-                        />
-                      </IconButton>
-                    )}
+                    {/* mitch.pro: no separate sticker button; stickers stay
+                        reachable from the emoji board's tabs. */}
                     <IconButton
                       ref={emojiBtnRef}
+                      aria-label="Emoji"
                       aria-pressed={
                         hideStickerBtn ? !!emojiBoardTab : emojiBoardTab === EmojiBoardTab.Emoji
                       }
@@ -669,7 +662,13 @@ export const RoomInput = forwardRef<HTMLDivElement, RoomInputProps>(
                   </PopOut>
                 )}
               </UseStateProvider>
-              <IconButton onClick={submit} variant="SurfaceVariant" size="300" radii="300">
+              <IconButton
+                onClick={submit}
+                variant="SurfaceVariant"
+                size="300"
+                radii="300"
+                aria-label="Send"
+              >
                 <Icon src={Icons.Send} />
               </IconButton>
             </>

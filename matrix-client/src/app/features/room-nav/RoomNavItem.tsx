@@ -33,6 +33,7 @@ import { copyToClipboard } from '../../utils/dom';
 import { markAsRead } from '../../utils/notifications';
 import { UseStateProvider } from '../../components/UseStateProvider';
 import { LeaveRoomPrompt } from '../../components/leave-room-prompt';
+import { ReportRoomPrompt } from '../../components/report-room-prompt';
 import { useRoomTypingMember } from '../../hooks/useRoomTypingMembers';
 import { TypingIndicator } from '../../components/typing-indicator';
 import { stopPropagation } from '../../utils/keyboard';
@@ -187,6 +188,34 @@ const RoomNavItemMenu = forwardRef<HTMLDivElement, RoomNavItemMenuProps>(
         </Box>
         <Line variant="Surface" size="300" />
         <Box direction="Column" gap="100" style={{ padding: config.space.S100 }}>
+          {/* mitch.pro: report a room to site moderators. */}
+          <UseStateProvider initial={false}>
+            {(promptReport, setPromptReport) => (
+              <>
+                <MenuItem
+                  onClick={() => setPromptReport(true)}
+                  variant="Critical"
+                  fill="None"
+                  size="300"
+                  after={<Icon size="100" src={Icons.Warning} />}
+                  radii="300"
+                  aria-pressed={promptReport}
+                >
+                  <Text style={{ flexGrow: 1 }} as="span" size="T300" truncate>
+                    Report Chat
+                  </Text>
+                </MenuItem>
+                {promptReport && (
+                  <ReportRoomPrompt
+                    roomId={room.roomId}
+                    roomName={room.name}
+                    onDone={requestClose}
+                    onCancel={() => setPromptReport(false)}
+                  />
+                )}
+              </>
+            )}
+          </UseStateProvider>
           <UseStateProvider initial={false}>
             {(promptLeave, setPromptLeave) => (
               <>

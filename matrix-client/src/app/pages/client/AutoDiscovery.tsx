@@ -24,9 +24,23 @@ export function AutoDiscovery({ userId, baseUrl, children }: AutoDiscoveryProps)
       'm.homeserver': {
         base_url: baseUrl,
       },
+      // mitch.pro: the homeserver proxies LiveKit at /livekit.
+      'org.matrix.msc4143.rtc_foci': [
+        { type: 'livekit', livekit_service_url: `${baseUrl}/livekit` },
+      ],
     }),
     [baseUrl]
   );
 
-  return <AutoDiscoveryInfoProvider value={info ?? fallback}>{children}</AutoDiscoveryInfoProvider>;
+  // mitch.pro: Cinny only shows the call button when discovery has an
+  // rtc_foci entry. If the browser's well-known fetch failed or 404'd (as on
+  // filtered school Chromebooks), keep the /livekit focus from the fallback.
+  const value: AutoDiscoveryInfo = useMemo(() => {
+    const discovered = info ?? fallback;
+    return Array.isArray(discovered['org.matrix.msc4143.rtc_foci'])
+      ? discovered
+      : { ...discovered, 'org.matrix.msc4143.rtc_foci': fallback['org.matrix.msc4143.rtc_foci'] };
+  }, [info, fallback]);
+
+  return <AutoDiscoveryInfoProvider value={value}>{children}</AutoDiscoveryInfoProvider>;
 }

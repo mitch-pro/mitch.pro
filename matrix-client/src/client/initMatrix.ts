@@ -37,6 +37,10 @@ export const initClient = async (session: Session): Promise<MatrixClient> => {
 
   mx.setMaxListeners(50);
 
+  // mitch.pro: the site scripts in webserver/matrix (e2ee-backup.js,
+  // music-share.js, cosmetics.js) drive the running client through this handle.
+  (window as unknown as { __mxClient?: MatrixClient }).__mxClient = mx;
+
   return mx;
 };
 

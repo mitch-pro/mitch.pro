@@ -18,6 +18,7 @@ import {
   SearchTab,
 } from './sidebar';
 import { CreateTab } from './sidebar/CreateTab';
+import { SiteHomeTab } from './sidebar/SiteHomeTab';
 
 export function SidebarNav() {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -43,6 +44,7 @@ export function SidebarNav() {
           <>
             <SidebarStackSeparator />
             <SidebarStack>
+              <SiteHomeTab />
               <SearchTab />
               <UnverifiedTab />
               <InboxTab />

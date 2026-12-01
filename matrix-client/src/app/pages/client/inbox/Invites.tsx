@@ -67,6 +67,7 @@ import { useIgnoredUsers } from '../../../hooks/useIgnoredUsers';
 import { useReportRoomSupported } from '../../../hooks/useReportRoomSupported';
 import { useSetting } from '../../../state/hooks/settings';
 import { settingsAtom } from '../../../state/settings';
+import { ReportRoomPrompt } from '../../../components/report-room-prompt';
 
 const COMPACT_CARD_WIDTH = 548;
 
@@ -163,6 +164,7 @@ function InviteCard({
   const userId = mx.getSafeUserId();
 
   const [viewTopic, setViewTopic] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const closeTopic = () => setViewTopic(false);
   const openTopic = () => setViewTopic(true);
 
@@ -281,6 +283,17 @@ function InviteCard({
             )}
           </Box>
           <Box gap="200" shrink="No" alignItems="Center">
+            {/* mitch.pro: report an invite without accepting it. */}
+            <Button
+              onClick={() => setReportOpen(true)}
+              size="300"
+              variant="Critical"
+              fill="Soft"
+              radii="300"
+              disabled={joining || leaving}
+            >
+              <Text size="B300">Report</Text>
+            </Button>
             <Button
               onClick={leave}
               size="300"
@@ -304,6 +317,17 @@ function InviteCard({
             >
               <Text size="B300">Accept</Text>
             </Button>
+            {reportOpen && (
+              <ReportRoomPrompt
+                roomId={invite.roomId}
+                roomName={invite.roomName}
+                onDone={() => {
+                  setReportOpen(false);
+                  leave();
+                }}
+                onCancel={() => setReportOpen(false)}
+              />
+            )}
           </Box>
         </Box>
       </Box>

@@ -107,7 +107,7 @@ export function CreateChat({ defaultUserId }: CreateChatProps) {
         >
           <SettingTile
             title="End-to-End Encryption"
-            description="Once this feature is enabled, it can't be disabled after the room is created."
+            description="Only people in the conversation can read messages. Your backup passphrase or another signed-in device restores them on a new device."
             after={
               <Switch
                 variant="Primary"

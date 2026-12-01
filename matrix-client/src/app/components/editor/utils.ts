@@ -247,7 +247,8 @@ export const getPrevWorldRange = (editor: Editor): BaseRange | undefined => {
   const [cursorPoint] = Range.edges(selection);
   const worldStartPoint = getPointUntilChar(editor, cursorPoint, {
     reverse: true,
-    match: (char) => char === ' ',
+    // mitch.pro: also stop at an empty char (start of an inline node).
+    match: (char) => char === ' ' || char === '',
   });
   return worldStartPoint && Editor.range(editor, worldStartPoint, cursorPoint);
 };
