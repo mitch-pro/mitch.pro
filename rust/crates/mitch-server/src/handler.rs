@@ -699,6 +699,20 @@ async fn handle_resolved(
         return response;
     }
 
+    // Site flags (see `flags.rs`): feature paths that are switched off answer
+    // as if they never existed.
+    if crate::flags::vm_path_hidden(&path)
+        || crate::flags::school_path_hidden(&path, is_rjuhsd_host(headers))
+    {
+        if path.starts_with("/api/") {
+            return crate::routes::me::json_response(
+                404,
+                serde_json::json!({ "error": "Not found." }),
+            );
+        }
+        return err_resp(404, None, None);
+    }
+
     // A server run can pin the holiday theme (MITCH_HOLIDAY_THEME): the pin is put
     // in front of the theme script, which every page loads.
     if path == "/site-theme.js" && matches!(method, Method::GET | Method::HEAD) {

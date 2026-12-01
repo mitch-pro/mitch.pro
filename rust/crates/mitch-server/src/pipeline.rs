@@ -238,6 +238,7 @@ pub fn inject_page(
         raw = crate::inject::inject_credit(&raw);
     }
     raw = crate::inject::inject_access_guard(&raw);
+    raw = crate::inject::inject_flag_classes(&raw, crate::hosts::is_rjuhsd_host(headers));
     *html = raw.clone();
     raw
 }
@@ -265,5 +266,6 @@ pub fn serve_static_html(
     if !is_embedded {
         html = crate::inject::inject_credit(&html);
     }
-    crate::inject::inject_access_guard(&html)
+    let html = crate::inject::inject_access_guard(&html);
+    crate::inject::inject_flag_classes(&html, crate::hosts::is_rjuhsd_host(headers))
 }

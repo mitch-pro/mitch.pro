@@ -141,6 +141,26 @@ pub fn is_embedded_game_runtime(path: &str) -> bool {
     path.starts_with("/games/") && path != "/games/" && path != "/games/index.html"
 }
 
+/// Marks `<html>` with the site-flag classes (`no-vms`, `no-school-branding`,
+/// see `flags.rs`) so `app.css` and `app-shell.js` can hide what is switched
+/// off. A no-op when no flag applies to this host.
+pub fn inject_flag_classes(html: &str, on_school_host: bool) -> String {
+    let classes = crate::flags::html_classes(on_school_host);
+    if classes.is_empty() || html.contains("data-site-flags") {
+        return html.to_string();
+    }
+    let tag = format!(
+        "<script data-site-flags>document.documentElement.className+=' {classes}';</script>"
+    );
+    static HEAD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    #[allow(clippy::expect_used)]
+    let head = HEAD.get_or_init(|| regex::Regex::new(r"(?i)<head\b[^>]*>").expect("static regex"));
+    match head.find(html) {
+        Some(found) => format!("{}{}{}", &html[..found.end()], tag, &html[found.end()..]),
+        None => format!("{tag}{html}"),
+    }
+}
+
 pub fn inject_access_guard(html: &str) -> String {
     if html.contains("/ban-guard.js") {
         return html.to_string();

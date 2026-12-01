@@ -1,0 +1,28 @@
+# Site flags
+
+Environment variables that switch whole features off. Truthy values: `1`, `true`,
+`yes`, `on`. Code: `rust/crates/mitch-server/src/flags.rs`.
+
+| Variable | Effect |
+| --- | --- |
+| `NO_SCHOOL_BRANDING` | Removes Woodcreek / RJUHSD branding from every host **except** rjuhsd.school and its mirrors, which are unaffected. |
+| `DISABLE_VMS` | Turns virtual machines off for everyone. |
+
+## How they work
+
+- **Server (`handler.rs`)**: paths of a disabled feature return 404, as if they did not
+  exist (JSON `{"error":"Not found."}` under `/api/`). Checked before routing, so it
+  covers the websocket upgrade too.
+  - `NO_SCHOOL_BRANDING` (off the school host only): `/rjuhsd`, `/rjuhsd-assets`, `/bell`,
+    `/public/compsci.html`.
+  - `DISABLE_VMS`: `/vms`, `/webvm`, `/novnc`, `/vnc`, `/api/vm`, `/staff-dashboard/vms`,
+    `/staff-dashboard/vm-requests`.
+- **Pages**: `inject_flag_classes` adds `no-vms` / `no-school-branding` to `<html>`.
+  `app.css` hides matching links and cards, and `app-shell.js` drops the nav items.
+- The classes are only added to pages that go through the HTML injection pipeline.
+
+Adding a path to hide: add it to the lists in `flags.rs`; add a selector to the
+`html.no-…` block at the end of `app.css` if there are links to it.
+
+Not covered: VM-related background workers still run, and `manifest.json` still lists
+the Bell Schedule shortcut.

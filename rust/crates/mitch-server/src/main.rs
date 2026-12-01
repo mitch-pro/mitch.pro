@@ -26,6 +26,7 @@ mod chat_cleanup;
 mod dev_mode;
 mod env_file;
 mod errors;
+mod flags;
 mod handler;
 mod hosts;
 mod inject;

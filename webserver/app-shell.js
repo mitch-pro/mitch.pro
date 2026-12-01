@@ -144,7 +144,13 @@
     { href: '/preferences/', label: 'Settings', icon: '⚙', match: function (p) { return p.indexOf('/preferences') === 0; } }
   ];
 
-  var NAV = IS_RJUHSD ? NAV_RJUHSD : NAV_MITCH;
+  // Site flags (docs/site-flags.md): the server marks <html> for features that are off.
+  var FLAGS = document.documentElement.classList;
+  var NAV = IS_RJUHSD ? NAV_RJUHSD : NAV_MITCH.filter(function (item) {
+    if (FLAGS.contains('no-vms') && item.href === '/vms/') return false;
+    if (FLAGS.contains('no-school-branding') && item.href === '/bell/') return false;
+    return true;
+  });
 
   var profileRefreshTimer = null;
   function refreshProfileSurfaces(detail) {
