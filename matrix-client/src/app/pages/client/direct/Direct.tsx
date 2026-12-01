@@ -87,6 +87,7 @@ const DirectMenu = forwardRef<HTMLDivElement, DirectMenuProps>(({ requestClose }
 });
 
 function DirectHeader() {
+  const navigate = useNavigate();
   const [menuAnchor, setMenuAnchor] = useState<RectCords>();
 
   const handleOpenMenu: MouseEventHandler<HTMLButtonElement> = (evt) => {
@@ -107,6 +108,15 @@ function DirectHeader() {
             </Text>
           </Box>
           <Box>
+            {/* mitch.pro: start a DM from the header too. */}
+            <IconButton
+              variant="Background"
+              onClick={() => navigate(getDirectCreatePath())}
+              aria-label="New message"
+              title="New message"
+            >
+              <Icon src={Icons.Plus} size="200" />
+            </IconButton>
             <IconButton aria-pressed={!!menuAnchor} variant="Background" onClick={handleOpenMenu}>
               <Icon src={Icons.VerticalDots} size="200" />
             </IconButton>
@@ -158,7 +168,7 @@ function DirectEmpty() {
         options={
           <Button variant="Secondary" size="300" onClick={() => navigate(getDirectCreatePath())}>
             <Text size="B300" truncate>
-              Direct Message
+              New Message
             </Text>
           </Button>
         }
@@ -220,7 +230,7 @@ export function Direct() {
                       </Avatar>
                       <Box as="span" grow="Yes">
                         <Text as="span" size="Inherit" truncate>
-                          Create Chat
+                          New Message
                         </Text>
                       </Box>
                     </Box>

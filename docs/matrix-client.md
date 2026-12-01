@@ -56,8 +56,22 @@ upstream import commit (`git log -- matrix-client`, first commit) to see them al
 | `features/room-nav/RoomNavItem.tsx`, `pages/client/inbox/Invites.tsx` | Report Chat in the room menu; Report on invites |
 | `features/room/RoomInput.tsx` | formatting toggle is a "more" button, no separate sticker button, aria-labels |
 | `pages/client/sidebar/SiteHomeTab.tsx` | sidebar button back to the site home page |
+| `features/create-chat/`, `pages/client/direct/` | New Message: find people by site handle or name, open the DM through `POST /api/matrix/dm` (see below) |
 | `create-room/CreateRoom.tsx`, `create-chat/CreateChat.tsx` | plain-language encryption description |
 | `components/editor/utils.ts` | mention autocomplete also stops at an empty character |
+
+### Starting a DM
+
+Direct Messages → New Message (also the + in the Direct Messages header)
+shows the viewer's friends, and searches site members by handle or display
+name once two characters are typed (`GET /api/members`). Picking someone
+opens the conversation through `POST /api/matrix/dm`, the same endpoint the
+Friends and People pages use via `/matrix/?dm=<handle>`. The server finds the
+existing DM or creates an encrypted one, so nobody needs a Matrix ID. The
+client then waits up to 10 s for the room to sync before opening it. Typing a
+full `@user:server` ID still uses Cinny's own room creation, with the
+encryption switch. Code: `features/create-chat/` (`siteMembers.ts` holds the
+two API calls).
 
 ### matrix-js-sdk patch (`patches/matrix-js-sdk+41.7.0.patch`)
 

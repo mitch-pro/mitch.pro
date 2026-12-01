@@ -24,6 +24,9 @@ lists, not the roster. `GET /api/friends/list` returns the caller's own friends.
   shows "Search for someone by name or handle" before that.
 - `/friends/` fetches matches per keystroke for the add-friend autocomplete.
 - The homepage "Find friends" button opens `/members/`.
+- Chat's New Message screen (`matrix-client/src/app/features/create-chat/`)
+  lists friends from the no-`q` call and searches with `q` after 2+ characters
+  (250 ms debounce); see `docs/matrix-client.md`.
 
 A test in `routes/members.rs` covers: default scope, one-character queries,
 email-domain queries, and name search.
