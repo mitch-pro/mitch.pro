@@ -702,6 +702,7 @@ async fn handle_resolved(
     // Site flags (see `flags.rs`): feature paths that are switched off answer
     // as if they never existed.
     if crate::flags::vm_path_hidden(&path)
+        || crate::flags::bypass_path_hidden(&path)
         || crate::flags::school_path_hidden(&path, is_rjuhsd_host(headers))
     {
         if path.starts_with("/api/") {

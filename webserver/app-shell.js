@@ -149,6 +149,7 @@
   var NAV = IS_RJUHSD ? NAV_RJUHSD : NAV_MITCH.filter(function (item) {
     if (FLAGS.contains('no-vms') && item.href === '/vms/') return false;
     if (FLAGS.contains('no-school-branding') && item.href === '/bell/') return false;
+    if (FLAGS.contains('no-bypass') && item.href === '/game-portal/') return false;
     return true;
   });
 

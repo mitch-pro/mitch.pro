@@ -7,6 +7,7 @@ Environment variables that switch whole features off. Truthy values: `1`, `true`
 | --- | --- |
 | `NO_SCHOOL_BRANDING` | Removes Woodcreek / RJUHSD branding from every host **except** rjuhsd.school and its mirrors, which are unaffected. |
 | `DISABLE_VMS` | Turns virtual machines off for everyone. |
+| `NO_BYPASS` | Removes filter-bypass and hiding tools and games on every host: stealth launcher (`/ab`, the homepage Private window toggle), proxy (`/prox`), `/panic`, `/tabs`, `/games`, `/game-portal`, `/portal`, `/msn-games`, `/ttygames`, `/report-game`, `/casino`, and the matching `/api/games`, `/api/portal`, `/api/casino`, `/api/chess-vs`, `/api/battleship`, `/api/jeopardy`, `/api/madlibs`. Implies `DISABLE_VMS`. |
 
 ## How they work
 
@@ -17,7 +18,7 @@ Environment variables that switch whole features off. Truthy values: `1`, `true`
     `/public/compsci.html`.
   - `DISABLE_VMS`: `/vms`, `/webvm`, `/novnc`, `/vnc`, `/api/vm`, `/staff-dashboard/vms`,
     `/staff-dashboard/vm-requests`.
-- **Pages**: `inject_flag_classes` adds `no-vms` / `no-school-branding` to `<html>`.
+- **Pages**: `inject_flag_classes` adds `no-vms` / `no-bypass` / `no-school-branding` to `<html>`.
   `app.css` hides matching links and cards, and `app-shell.js` drops the nav items.
 - The classes are only added to pages that go through the HTML injection pipeline.
 

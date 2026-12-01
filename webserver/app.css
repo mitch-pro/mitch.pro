@@ -480,3 +480,14 @@ html.no-vms .coin-destination[href^="/vms"] { display: none !important; }
 html.no-school-branding a[href^="/bell"],
 html.no-school-branding a[href*="rjuhsd.school"],
 html.no-school-branding .school-shortcut { display: none !important; }
+html.no-bypass a[href^="/ab"],
+html.no-bypass a[href^="/prox"],
+html.no-bypass a[href^="/panic"],
+html.no-bypass a[href^="/tabs"],
+html.no-bypass a[href^="/games"],
+html.no-bypass a[href^="/game-portal"],
+html.no-bypass a[href^="/portal"],
+html.no-bypass a[href^="/msn-games"],
+html.no-bypass a[href^="/casino"],
+html.no-bypass .feature-games,
+html.no-bypass #abToggleBar { display: none !important; }
