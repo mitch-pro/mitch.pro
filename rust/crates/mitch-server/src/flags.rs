@@ -36,7 +36,14 @@ pub fn vms_disabled() -> bool {
 
 /// Path prefixes (exact or followed by `/`) that only exist for the school
 /// brand. Not served on other hosts when `NO_SCHOOL_BRANDING` is on.
-const SCHOOL_PATHS: &[&str] = &["/rjuhsd", "/rjuhsd-assets", "/bell", "/public/compsci.html"];
+const SCHOOL_PATHS: &[&str] = &[
+    "/rjuhsd",
+    "/rjuhsd-assets",
+    "/bell",
+    "/teachers",
+    "/api/teachers",
+    "/public/compsci.html",
+];
 
 /// Path prefixes removed by `NO_BYPASS`: the launcher, proxy, panic and tab
 /// cloaking pages, and everything game-shaped.

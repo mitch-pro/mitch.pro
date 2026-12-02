@@ -15,11 +15,14 @@ Environment variables that switch whole features off. Truthy values: `1`, `true`
   exist (JSON `{"error":"Not found."}` under `/api/`). Checked before routing, so it
   covers the websocket upgrade too.
   - `NO_SCHOOL_BRANDING` (off the school host only): `/rjuhsd`, `/rjuhsd-assets`, `/bell`,
-    `/public/compsci.html`.
+    `/teachers`, `/api/teachers`, `/public/compsci.html`.
   - `DISABLE_VMS`: `/vms`, `/webvm`, `/novnc`, `/vnc`, `/api/vm`, `/staff-dashboard/vms`,
     `/staff-dashboard/vm-requests`.
 - **Pages**: `inject_flag_classes` adds `no-vms` / `no-bypass` / `no-school-branding` to `<html>`.
   `app.css` hides matching links and cards, and `app-shell.js` drops the nav items.
+- **Copy**: `[[school]]…[[/school]]` in a page marks school-only text (works in `<title>`
+  and attributes). It is removed with `NO_SCHOOL_BRANDING`, otherwise only the markers go.
+  Used in `index-sales.html`.
 - The classes are only added to pages that go through the HTML injection pipeline.
 
 Adding a path to hide: add it to the lists in `flags.rs`; add a selector to the

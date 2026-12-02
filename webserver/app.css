@@ -478,6 +478,7 @@ html.no-vms #vm-status-chip,
 html.no-vms .nav-vm-link,
 html.no-vms .coin-destination[href^="/vms"] { display: none !important; }
 html.no-school-branding a[href^="/bell"],
+html.no-school-branding a[href^="/teachers"],
 html.no-school-branding a[href*="rjuhsd.school"],
 html.no-school-branding .school-shortcut { display: none !important; }
 html.no-bypass a[href^="/ab"],
