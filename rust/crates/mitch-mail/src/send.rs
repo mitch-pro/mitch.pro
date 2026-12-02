@@ -204,6 +204,14 @@ fn smtp_params(sender: Sender, alt: bool) -> Result<SmtpParams, String> {
     })
 }
 
+/// Recipients we never mail: any address (or display name, if one is
+/// included in `to`) containing "porn", case-insensitive. Checked in
+/// [`prepare`] — the single path every send from mitch-server, the newsletter
+/// sender and the CLIs goes through — before an unsubscribe token is minted.
+pub fn is_blocked_recipient(to: &str) -> bool {
+    to.to_lowercase().contains("porn")
+}
+
 /// Zero-width-space subject jitter for gmail `-a` (1-8 chars, like the JS).
 fn zwsp_run() -> String {
     use rand::Rng;
@@ -215,6 +223,9 @@ fn zwsp_run() -> String {
 /// subject, from-line, raw headers. This is the deterministic half — fully
 /// testable without network.
 pub fn prepare(store: &DataStore, cfg: &MailConfig, req: &SendRequest) -> Result<Prepared, String> {
+    if is_blocked_recipient(&req.to) {
+        return Err("recipient address is blocked".to_string());
+    }
     let sender = match req.sender.as_str() {
         "gmail" => Sender::Gmail,
         "noreply" => Sender::Noreply,
@@ -432,6 +443,23 @@ mod tests {
             raw: false,
             dry_run: true,
         }
+    }
+
+    #[test]
+    fn blocks_recipients_containing_porn() {
+        assert!(is_blocked_recipient("porn@example.com"));
+        assert!(is_blocked_recipient("xXPoRnXx123@example.com"));
+        assert!(is_blocked_recipient("user@freeporn.example.com"));
+        assert!(!is_blocked_recipient("user@example.com"));
+        assert!(!is_blocked_recipient("Mitch Pro <mitch@example.com>"));
+
+        let (cfg, store) = test_cfg();
+        let mut r = req("noreply");
+        r.to = "PORNuser@example.com".into();
+        assert!(prepare(&store, &cfg, &r).is_err());
+        let tokens = store.read_document(&cfg.data_dir.join("unsubscribe_tokens.json"), json!({}));
+        assert!(tokens.get("pornuser@example.com").is_none());
+        assert!(tokens.get("PORNuser@example.com").is_none());
     }
 
     /// One serial test: all scenarios mutate process env (like the scripts),
