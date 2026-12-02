@@ -74,6 +74,7 @@ pub mod shop;
 pub mod site_content;
 mod site_content_seed;
 pub mod site_domains;
+pub mod site_flags;
 pub mod site_updates;
 pub mod sso;
 pub mod state;

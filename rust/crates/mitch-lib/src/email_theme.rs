@@ -282,7 +282,9 @@ pub fn footer(
     let student = std::env::var("SUPPORT_SCHOOL_EMAIL")
         .ok()
         .map(|e| e.trim().to_string())
-        .filter(|e| support_student_line && !e.is_empty())
+        .filter(|e| {
+            support_student_line && !e.is_empty() && !crate::site_flags::no_school_branding()
+        })
         .map(|e| format!(" or {}", escape(&e)))
         .unwrap_or_default();
     format!(

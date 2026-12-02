@@ -699,6 +699,21 @@ async fn handle_resolved(
         return response;
     }
 
+    // Site flags (see `flags.rs`): feature paths that are switched off answer
+    // as if they never existed.
+    if crate::flags::vm_path_hidden(&path)
+        || crate::flags::bypass_path_hidden(&path)
+        || crate::flags::school_path_hidden(&path, is_rjuhsd_host(headers))
+    {
+        if path.starts_with("/api/") {
+            return crate::routes::me::json_response(
+                404,
+                serde_json::json!({ "error": "Not found." }),
+            );
+        }
+        return err_resp(404, None, None);
+    }
+
     // A server run can pin the holiday theme (MITCH_HOLIDAY_THEME): the pin is put
     // in front of the theme script, which every page loads.
     if path == "/site-theme.js" && matches!(method, Method::GET | Method::HEAD) {
@@ -1414,6 +1429,24 @@ async fn handle_resolved(
     // 6. Per-host manifests (default host falls through to static).
     if path == "/manifest.json" && rjuhsd_host {
         return manifest_response(crate::manifests::rjuhsd_manifest());
+    }
+
+    // The main manifest lists app shortcuts; drop the ones whose pages a site
+    // flag has switched off (flags.rs).
+    if path == "/manifest.json"
+        && !rjuhsd_host
+        && (crate::flags::no_school_branding()
+            || crate::flags::vms_disabled()
+            || crate::flags::no_bypass())
+    {
+        if let Some(raw) =
+            crate::static_files::webfs::read_text(&state.cfg.webroot.join("manifest.json"))
+        {
+            if let Ok(mut manifest) = serde_json::from_str::<serde_json::Value>(&raw) {
+                crate::flags::filter_manifest(&mut manifest);
+                return manifest_response(manifest);
+            }
+        }
     }
 
     // A sitemap's URLs must be on the same site it's served from — a

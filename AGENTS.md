@@ -88,3 +88,7 @@
 - Never push without local validation: autonomous agents must run `cargo test --workspace`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings` (CI treats clippy warnings as errors, and they are a common cause of failed runs), and any relevant test suites locally before committing or pushing to `master`. No exceptions — "it's a small change" or "CI will catch it" is not a reason to skip this; a commit that hasn't been run locally has no business reaching `master`, let alone triggering a production deploy.
 - Major subsystem integrations (such as cross-origin bridges, auth grant systems, or proxies) require explicit confirmation rather than direct autonomous pushes to `master`.
 - Do not commit temporary test artifacts, media assets, or fixture data to tracked webroots or the repository.
+
+## Naming
+
+- Don't prefix new flags, environment variables, or identifiers with `mitch`/`MITCH_` just because that's the owner's name. Name them for what they do (e.g. `NO_SCHOOL_BRANDING`, `DISABLE_VMS`). Existing `MITCH_*` names stay as they are.

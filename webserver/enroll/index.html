@@ -531,7 +531,8 @@ async function submit(isResend = false) {
       document.getElementById('token').focus();
     } else {
       msg.className = 'err';
-      msg.textContent = d.message || 'Error signing up.';
+      if (d.messageHtml) msg.innerHTML = d.messageHtml; // fixed string from the server
+      else msg.textContent = d.message || 'Error signing up.';
       btn.disabled = false;
       if (isResend) resendBtn.disabled = false;
       resetCaptcha();
