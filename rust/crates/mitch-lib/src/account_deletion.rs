@@ -88,6 +88,10 @@ pub const EMAIL_TABLES: &[(&str, &str)] = &[
     ("companion_bans", "email"),
     ("music_favorites", "email"),
     ("music_playlists", "owner_email"),
+    ("jellyfin_accounts", "email"),
+    ("jellyfin_access", "email"),
+    ("jellyfin_credentials", "email"),
+    ("seerr_sessions", "email"),
     ("profile_privacy", "email"),
 ];
 
@@ -117,6 +121,7 @@ pub const KEPT_EMAIL_COLUMNS: &[(&str, &str)] = &[
     ("premium_email_requests", "decided_by"),
     ("matrix_outside_approvals", "decided_by"),
     ("reserved_usernames", "reserved_by"),
+    ("jellyfin_access", "granted_by_email"),
 ];
 
 /// JSON object fields that name an account. A record (or array entry) whose

@@ -1,0 +1,170 @@
+/* /jellyfin/ (docs/jellyfin.md). Colors come from the theme tokens in app.css,
+ * so light and dark mode both work. The video stage is black in both modes. */
+
+.jf-main { max-width: 1200px; }
+.jf-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
+.jf-status { margin: 0 0 1rem; color: var(--t-fg2); font-size: 0.9rem; }
+.jf-status:empty { display: none; }
+.jf-error { margin: 0 0 1rem; color: color-mix(in srgb, #dc2626 75%, var(--t-fg)); font-size: 0.88rem; }
+
+.jf-signin { max-width: 420px; }
+.jf-signin input:not([type=radio]):not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+
+/* ------------------------------------------------------- saved sign-in */
+.jf-saved { margin: 0.5rem 0 0; color: var(--t-fg2); font-size: 0.85rem; }
+.jf-saved[hidden] { display: none; }
+.jf-link {
+  display: inline; min-height: 0; padding: 0; margin-left: 0.5rem; border: 0; background: none;
+  color: var(--t-ac); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.jf-link:hover { background: none; color: var(--t-ac2); }
+.jf-link[hidden] { display: none; }
+.jf-store { margin: 0 0 1rem; padding: 0; border: 0; }
+.jf-store legend { margin-bottom: 0.5rem; color: var(--t-fg2); font-size: 0.8rem; font-weight: 600; }
+.jf-choice {
+  display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 0 0.5rem; padding: 0.65rem 0.75rem;
+  color: var(--t-fg); font-size: 0.9rem; font-weight: 400;
+  border: 1px solid var(--t-bd); border-radius: var(--t-radius-sm); cursor: pointer;
+}
+.jf-choice:has(input:checked) { border-color: var(--t-ac); background: var(--t-bg3); }
+.jf-choice input { flex: none; margin-top: 0.2rem; }
+.jf-choice strong { display: block; font-weight: 600; }
+.jf-hint { display: block; margin-top: 0.15rem; color: var(--t-fg2); font-size: 0.8rem; line-height: 1.45; }
+.jf-passphrase[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- bar */
+.jf-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 1.5rem; }
+.jf-tabs { display: flex; gap: 0.4rem; }
+.jf-tabs .tab-btn { padding: 0.45rem 0.95rem; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.jf-tabs .tab-btn[hidden] { display: none; }
+.jf-tabs .tab-btn[aria-current=page] { color: var(--t-fg); background: var(--t-bg3); border-color: var(--t-ac); }
+.jf-search input { width: min(280px, 100%); box-sizing: border-box; }
+.jf-search[hidden] { display: none; }
+
+/* ------------------------------------------------------------- shelves */
+.jf-shelf { margin: 0 0 2rem; }
+.jf-shelf h2 { margin: 0 0 0.75rem; font-size: 1.15rem; font-weight: 700; letter-spacing: -0.02em; }
+.jf-row { display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.jf-row.wide { grid-auto-columns: 260px; }
+.jf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
+.jf-grid.wide { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.jf-empty { color: var(--t-fg2); font-size: 0.92rem; }
+.jf-more { margin: 1.5rem auto 0; display: flex; }
+
+/* --------------------------------------------------------------- cards */
+.jf-card { display: block; min-width: 0; padding: 0; text-align: left; background: none; border: 0; color: var(--t-fg); cursor: pointer; font: inherit; }
+:where(button).jf-card { min-height: 0; }
+.jf-card:hover, .jf-card:focus-visible { background: none; }
+.jf-card:focus-visible { outline: none; }
+.jf-art {
+  position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden;
+  background: var(--t-bg3); border: 1px solid var(--t-bd); border-radius: var(--t-radius);
+}
+.wide .jf-art, .jf-art.wide { aspect-ratio: 16 / 9; }
+.jf-art.square { aspect-ratio: 1; }
+.jf-art img { position: relative; z-index: 1; width: 100%; height: 100%; object-fit: cover; display: block; }
+.jf-art .jf-noart { position: absolute; inset: 0; display: grid; place-items: center; padding: 10px; color: var(--t-fg3); font-size: 0.85rem; text-align: center; }
+.jf-card:hover .jf-art, .jf-card:focus-visible .jf-art { border-color: var(--t-ac); }
+.jf-progress { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 4px; background: color-mix(in srgb, #000 45%, transparent); }
+.jf-progress span { display: block; height: 100%; background: var(--t-ac); }
+.jf-badge {
+  position: absolute; z-index: 2; top: 6px; right: 6px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box;
+  display: grid; place-items: center; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+  background: var(--t-ac); color: var(--t-ac-ink);
+}
+.jf-card-title { display: block; margin: 0.5rem 0 0; font-size: 0.88rem; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-card-sub { display: block; margin: 0.15rem 0 0; color: var(--t-fg2); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.jf-crumbs { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 1rem; }
+.jf-crumbs h2 { margin: 0; font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
+.jf-sort { margin-left: auto; width: auto; min-width: 140px; }
+
+/* ------------------------------------------------------------ requests */
+.jf-req-search { display: flex; gap: 0.5rem; margin: 0 0 1.75rem; max-width: 560px; }
+.jf-req-search input { flex: 1; min-width: 0; }
+.jf-pill {
+  position: absolute; z-index: 2; left: 6px; bottom: 6px; max-width: calc(100% - 12px); padding: 2px 8px;
+  border-radius: 999px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: color-mix(in srgb, var(--t-bg) 88%, transparent); color: var(--t-fg); border: 1px solid var(--t-bd);
+}
+.jf-pill.static { position: static; display: inline-block; justify-self: start; max-width: none; }
+.jf-pill.ok { color: color-mix(in srgb, #16a34a 75%, var(--t-fg)); border-color: color-mix(in srgb, #16a34a 50%, var(--t-bd)); }
+.jf-pill.bad { color: color-mix(in srgb, #dc2626 75%, var(--t-fg)); border-color: color-mix(in srgb, #dc2626 50%, var(--t-bd)); }
+.jf-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jf-req {
+  display: grid; grid-template-columns: 46px minmax(0, 1fr) auto auto; gap: 12px; align-items: center;
+  padding: 8px; background: var(--t-bg2); border: 1px solid var(--t-bd); border-radius: var(--t-radius);
+}
+.jf-req-art { width: 46px; border-radius: var(--t-radius-sm); }
+.jf-req-main { display: block; min-width: 0; min-height: 0; padding: 0; text-align: left; background: none; border: 0; color: var(--t-fg); cursor: pointer; font: inherit; }
+.jf-req-main:hover { background: none; }
+.jf-req-main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-req-actions button { min-height: 32px; padding: 0.3rem 0.75rem; font-size: 0.8rem; }
+.jf-subhead { margin: 1.5rem 0 0.6rem; font-size: 1rem; font-weight: 700; }
+.jf-season-pick { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.jf-season-pick label { display: flex; gap: 0.5rem; align-items: center; margin: 0; color: var(--t-fg); font-size: 0.9rem; font-weight: 400; }
+.jf-season-pick input:disabled + span { color: var(--t-fg2); }
+
+/* -------------------------------------------------------------- detail */
+.jf-detail {
+  width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; overflow: auto;
+  background: var(--t-bg2); color: var(--t-fg); border: 1px solid var(--t-bd); border-radius: var(--t-radius);
+}
+.jf-detail::backdrop { background: color-mix(in srgb, #000 60%, transparent); }
+.jf-detail-hero { position: relative; aspect-ratio: 21 / 8; background: var(--t-bg3) center / cover no-repeat; }
+.jf-detail-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, var(--t-bg2)); }
+.jf-detail-hero.none { aspect-ratio: auto; height: 48px; }
+.jf-close { position: absolute; top: 10px; right: 10px; z-index: 2; width: 38px; min-height: 38px; padding: 0; font-size: 1.3rem; border-radius: 999px; }
+.jf-detail-body { position: relative; padding: 0 24px 24px; margin-top: -60px; }
+.jf-detail-hero.none + .jf-close + .jf-detail-body { margin-top: 0; }
+.jf-detail-top { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 20px; align-items: end; }
+.jf-detail-top .jf-art { box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); }
+.jf-detail h2 { margin: 0 0 0.35rem; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.03em; }
+.jf-meta { margin: 0 0 0.75rem; color: var(--t-fg2); font-size: 0.88rem; }
+.jf-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.jf-overview { white-space: pre-line; margin: 1.2rem 0 0; color: var(--t-fg); font-size: 0.94rem; line-height: 1.6; max-width: 70ch; }
+.jf-seasons { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 1.5rem 0 1rem; }
+.jf-seasons .tab-btn { padding: 0.4rem 0.85rem; font-size: 0.85rem; }
+.jf-episodes { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.jf-ep { display: grid; grid-template-columns: 180px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.jf-ep .jf-art { aspect-ratio: 16 / 9; cursor: pointer; }
+.jf-ep h3 { margin: 0 0 0.2rem; font-size: 0.95rem; font-weight: 700; }
+.jf-ep p { margin: 0; color: var(--t-fg2); font-size: 0.84rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.jf-ep .jf-ep-meta { margin: 0 0 0.3rem; font-size: 0.78rem; -webkit-line-clamp: 1; }
+.jf-ep-actions { display: flex; flex-direction: column; gap: 0.4rem; }
+.jf-ep-actions button { padding: 0.35rem 0.75rem; min-height: 32px; font-size: 0.8rem; }
+
+/* -------------------------------------------------------------- player */
+/* A modal dialog, so it sits in the top layer above the site's own overlays. */
+.jf-player {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; flex-direction: column; background: #000; color: #fff;
+}
+.jf-player[open] { display: flex; }
+.jf-player::backdrop { background: #000; }
+.jf-player-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 10px 16px;
+  background: var(--t-bg2); color: var(--t-fg); border-bottom: 1px solid var(--t-bd);
+}
+.jf-player-title { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jf-player-pick { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--t-fg2); font-size: 0.8rem; }
+.jf-player-pick[hidden] { display: none; }
+.jf-player-pick select { max-width: 180px; padding: 0.3rem 0.5rem; font-size: 0.82rem; }
+.jf-player video { flex: 1; min-height: 0; width: 100%; background: #000; }
+.jf-player-msg { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 0.75rem 1rem; max-width: 80vw; color: #fff; background: rgba(0, 0, 0, 0.7); border-radius: var(--t-radius-sm); text-align: center; }
+.jf-player-msg[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .jf-head { align-items: flex-start; }
+  .jf-row { grid-auto-columns: 120px; }
+  .jf-row.wide { grid-auto-columns: 220px; }
+  .jf-grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+  .jf-detail-body { padding: 0 16px 18px; }
+  .jf-detail-top { grid-template-columns: 96px minmax(0, 1fr); gap: 14px; }
+  .jf-detail h2 { font-size: 1.25rem; }
+  .jf-ep { grid-template-columns: 120px minmax(0, 1fr); }
+  .jf-ep-actions { grid-column: 1 / -1; flex-direction: row; }
+  .jf-search, .jf-search input { width: 100%; }
+  .jf-req { grid-template-columns: 40px minmax(0, 1fr); }
+  .jf-req .jf-pill.static, .jf-req-actions { grid-column: 2; }
+}

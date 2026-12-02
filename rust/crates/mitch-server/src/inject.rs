@@ -141,6 +141,50 @@ pub fn is_embedded_game_runtime(path: &str) -> bool {
     path.starts_with("/games/") && path != "/games/" && path != "/games/index.html"
 }
 
+/// Applies the site flags to a page: resolves `[[school]]…[[/school]]` markers
+/// (kept, markers dropped, normally; dropped with their content when school
+/// branding is hidden) and marks `<html>` with the flag classes (`no-vms`,
+/// `no-bypass`, `no-school-branding`, see `flags.rs`) so `app.css` and
+/// `app-shell.js` can hide what is switched off.
+///
+/// The markers work inside attributes and `<title>`, where CSS can't reach.
+pub fn inject_flag_classes(html: &str, on_school_host: bool) -> String {
+    let hide_school = crate::flags::no_school_branding() && !on_school_host;
+    let mut html = strip_school_markers(html, hide_school);
+    let classes = crate::flags::html_classes(on_school_host);
+    if classes.is_empty() || html.contains("data-site-flags") {
+        return html;
+    }
+    let tag = format!(
+        "<script data-site-flags>document.documentElement.className+=' {classes}';</script>"
+    );
+    static HEAD: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    #[allow(clippy::expect_used)]
+    let head = HEAD.get_or_init(|| regex::Regex::new(r"(?i)<head\b[^>]*>").expect("static regex"));
+    html = match head.find(&html) {
+        Some(found) => format!("{}{}{}", &html[..found.end()], tag, &html[found.end()..]),
+        None => format!("{tag}{html}"),
+    };
+    html
+}
+
+/// `[[school]]text[[/school]]` is school-only copy: `hide` drops the whole span,
+/// otherwise just the markers go.
+fn strip_school_markers(html: &str, hide: bool) -> String {
+    if !html.contains("[[school]]") {
+        return html.to_string();
+    }
+    if !hide {
+        return html.replace("[[school]]", "").replace("[[/school]]", "");
+    }
+    static SPAN: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    #[allow(clippy::expect_used)]
+    let span = SPAN.get_or_init(|| {
+        regex::Regex::new(r"(?s)\[\[school\]\].*?\[\[/school\]\]").expect("static regex")
+    });
+    span.replace_all(html, "").into_owned()
+}
+
 pub fn inject_access_guard(html: &str) -> String {
     if html.contains("/ban-guard.js") {
         return html.to_string();
@@ -220,6 +264,13 @@ mod tests {
         assert!(!main.contains("Made by Tyler and Mitch."));
         assert_eq!(main, inject_credit(&main));
         assert!(main.find("site-credit").unwrap() < main.find("</body>").unwrap());
+    }
+
+    #[test]
+    fn school_markers_are_dropped_or_resolved() {
+        let html = "a[[school]] for RJUHSD[[/school]] b[[school]]\nx\n[[/school]]c";
+        assert_eq!(strip_school_markers(html, false), "a for RJUHSD b\nx\nc");
+        assert_eq!(strip_school_markers(html, true), "a bc");
     }
 
     #[test]

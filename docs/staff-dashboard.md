@@ -89,7 +89,7 @@ every endpoint still enforces its own role server-side.
 | Overview (`/staff-dashboard/`) | staff | queues above, plus links to standalone pages |
 | Moderation (`/moderation/`) | mod | account lookup, ban/restore, VM and BYO-OS bans, chat access approvals, featured game, blog deletion log |
 | Matrix chat (`/matrix/`) | mod | Conduit health, slowmode, lockdown, mute/kick/ban/unban, delete message, staff roles and channels (admin), moderation log |
-| People (`/people/`) | mod | notifications, emergency popup, roles (moderators, administrators, developers, testers, blog contributors), moderator shortcuts, owner account registrations |
+| People (`/people/`) | mod | notifications, emergency popup, roles (moderators, administrators, developers, testers, blog contributors), moderator shortcuts; owner: Jellyfin access ([jellyfin.md](jellyfin.md)), account registrations |
 | Economy (`/economy/`) | mod (requests) / admin | wealth audit, give/set/burn/reset coins, multiplier, casino switch, premium; owner: reset all coins |
 | Shop (`/shop/`) | admin | catalog overrides and custom cosmetics |
 | Computer requests (`/vm-requests/`) | admin | VM requests (approve, deny, delete, restore, purge); link to `/staff-dashboard/vms/` |
