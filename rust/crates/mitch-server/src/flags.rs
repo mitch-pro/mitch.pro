@@ -103,6 +103,24 @@ pub fn bypass_path_hidden(path: &str) -> bool {
     no_bypass() && under(path, BYPASS_PATHS)
 }
 
+/// Drops `shortcuts` whose page is switched off by a flag (for the non-school
+/// host's `manifest.json`).
+pub fn filter_manifest(manifest: &mut serde_json::Value) {
+    if no_school_branding() {
+        if let Some(desc) = manifest.get("description").and_then(|d| d.as_str()) {
+            let desc = desc.replace("bell schedules, ", "");
+            manifest["description"] = serde_json::Value::String(desc);
+        }
+    }
+    if let Some(list) = manifest.get_mut("shortcuts").and_then(|v| v.as_array_mut()) {
+        list.retain(|item| {
+            let url = item.get("url").and_then(|u| u.as_str()).unwrap_or("");
+            let path = url.split(['?', '#']).next().unwrap_or("");
+            !(school_path_hidden(path, false) || vm_path_hidden(path) || bypass_path_hidden(path))
+        });
+    }
+}
+
 /// Classes for `<html>` that the stylesheet and `app-shell.js` key off; empty
 /// when neither flag applies to this host.
 pub fn html_classes(on_school_host: bool) -> String {

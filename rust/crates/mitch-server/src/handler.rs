@@ -1431,6 +1431,24 @@ async fn handle_resolved(
         return manifest_response(crate::manifests::rjuhsd_manifest());
     }
 
+    // The main manifest lists app shortcuts; drop the ones whose pages a site
+    // flag has switched off (flags.rs).
+    if path == "/manifest.json"
+        && !rjuhsd_host
+        && (crate::flags::no_school_branding()
+            || crate::flags::vms_disabled()
+            || crate::flags::no_bypass())
+    {
+        if let Some(raw) =
+            crate::static_files::webfs::read_text(&state.cfg.webroot.join("manifest.json"))
+        {
+            if let Ok(mut manifest) = serde_json::from_str::<serde_json::Value>(&raw) {
+                crate::flags::filter_manifest(&mut manifest);
+                return manifest_response(manifest);
+            }
+        }
+    }
+
     // A sitemap's URLs must be on the same site it's served from — a
     // single shared sitemap.xml listing both rjuhsd.school and mitch.pro
     // URLs means whichever half doesn't match the host that served it is
