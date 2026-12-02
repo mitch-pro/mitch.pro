@@ -162,6 +162,10 @@ services:
       - PROXMOX_VM_STORAGE
       - PROXMOX_VM_BRIDGE
       - HIDE_VM_FEATURES
+      # Site flags (docs/site-flags.md). Compose only passes variables named here.
+      - NO_SCHOOL_BRANDING
+      - DISABLE_VMS
+      - NO_BYPASS
       # Owner container desktop (VNC server inside the container); see docs/owner-container.md.
       - OWNER_CONTAINER_VNC_HOST
       - OWNER_CONTAINER_VNC_PORT
@@ -274,6 +278,10 @@ services:
       - PROXMOX_VM_STORAGE
       - PROXMOX_VM_BRIDGE
       - HIDE_VM_FEATURES
+      # Site flags (docs/site-flags.md). Compose only passes variables named here.
+      - NO_SCHOOL_BRANDING
+      - DISABLE_VMS
+      - NO_BYPASS
       # Owner container desktop (VNC server inside the container); see docs/owner-container.md.
       - OWNER_CONTAINER_VNC_HOST
       - OWNER_CONTAINER_VNC_PORT

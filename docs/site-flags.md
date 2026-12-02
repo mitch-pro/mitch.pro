@@ -15,6 +15,12 @@ rejects sign-ups with district addresses (`rjuhsd.us` and subdomains such as
 (a fixed string with `<b>school accounts</b>`). Existing accounts are not touched, and
 the check is only in `/api/signup`; verifying a pending code needs a signup that already passed.
 
+Set them wherever the other secrets live (Infisical). `docker-compose.yml` passes only the
+variables it names, so a new flag must also be listed under both `webserver-blue` and
+`webserver-green`. Containers read the flags at start, so a change takes effect on the next
+deploy or restart. `HIDE_VM_FEATURES` is older and only hides a few VM links; `DISABLE_VMS`
+also blocks the pages and APIs.
+
 ## How they work
 
 - **Server (`handler.rs`)**: paths of a disabled feature return 404, as if they did not
