@@ -240,6 +240,16 @@ pub fn prepare(store: &DataStore, cfg: &MailConfig, req: &SendRequest) -> Result
             Sender::Support => "For support: support@mitch.pro or mitchell.fogler@student.rjuhsd.us\n",
             Sender::Noreply => "",
         };
+        // NO_SCHOOL_BRANDING: drop the " or <school address>" part.
+        let support_note = if mitch_lib::site_flags::no_school_branding() {
+            support_note
+                .split(" or ")
+                .next()
+                .map(|head| format!("{head}\n"))
+                .unwrap_or_default()
+        } else {
+            support_note.to_string()
+        };
         format!(
             "{}\n\n---\nVisit {primary}/unsubscribe/{token} to unsubscribe.\nAlso available at {alt_url}/unsubscribe/{token}\n{}2014 Capitol Ave #100, Sacramento, CA 95811",
             req.body, support_note

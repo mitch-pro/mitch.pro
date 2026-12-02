@@ -27,6 +27,7 @@ pub mod data;
 pub mod economy;
 pub mod email;
 pub mod feedback;
+pub mod jellyfin_access;
 pub mod legacy;
 pub mod moderation;
 pub mod newsletters;
@@ -274,6 +275,10 @@ pub async fn handle(
 
     // ── Moderation + staff tools ──
     if let Some(resp) = moderation::handle(state, method, path, headers, body, &ctx) {
+        return Some(resp);
+    }
+
+    if let Some(resp) = jellyfin_access::handle(state, method, path, body, &ctx) {
         return Some(resp);
     }
 

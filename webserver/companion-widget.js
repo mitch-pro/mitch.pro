@@ -1,20 +1,23 @@
 (function () {
   'use strict';
   // Never render inside an iframe (proxy pages, embeds) — except the stealth
-  // launcher (/ab/ and the homepage "Private window" toggle), which opens an
-  // about:blank window containing a single full-page iframe of this site. That
-  // iframe is the whole visible window, so the companion belongs in it.
+  // launcher (/ab/ and the homepage "Private window" toggle), which opens this
+  // site inside a blank about:blank window. The window holds one sandboxed
+  // srcdoc wrapper frame, which in turn holds the full-page iframe of this site,
+  // so this page can sit one or two frames below the about:blank top. The top
+  // being about:blank with a single iframe is the tell; a real cross-origin
+  // embed throws on `top.document` access and is caught below.
   if (window.top !== window.self && !isStealthLauncherFrame()) return;
 
   function isStealthLauncherFrame() {
     try {
-      if (window.parent !== window.top) return false; // direct child only
       var t = window.top;
+      if (t === window.self) return false;
       if (t.location.href !== 'about:blank') return false;
       var frames = t.document.getElementsByTagName('iframe');
       return frames.length === 1 && t.document.body.children.length === 1;
     } catch (e) {
-      return false; // cross-origin parent: a real embed
+      return false; // cross-origin top: a real embed
     }
   }
 

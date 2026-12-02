@@ -471,6 +471,7 @@ pub fn is_sensitive_admin_action(method: &str, path: &str) -> bool {
         "/api/admin/vms/fleet/power",
         "/api/admin/terminate-vm",
         "/api/admin/blog-deletions",
+        "/api/admin/jellyfin-access",
     ];
     EXACT.contains(&path)
 }

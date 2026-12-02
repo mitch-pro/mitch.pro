@@ -470,3 +470,25 @@ html.theme-light body .name.gold_glow, html[data-theme="light"] body .name.gold_
   html:not([data-theme="dark"]) body .name.ember_red { color:#ae392f!important; }
   html:not([data-theme="dark"]) body .name.gold_glow { color:#856019!important; }
 }
+
+/* Site flags (docs/site-flags.md): the server adds these classes to <html>. */
+html.no-vms a[href^="/vms"],
+html.no-vms .feature-vms,
+html.no-vms #vm-status-chip,
+html.no-vms .nav-vm-link,
+html.no-vms .coin-destination[href^="/vms"] { display: none !important; }
+html.no-school-branding a[href^="/bell"],
+html.no-school-branding a[href^="/teachers"],
+html.no-school-branding a[href*="rjuhsd.school"],
+html.no-school-branding .school-shortcut { display: none !important; }
+html.no-bypass a[href^="/ab"],
+html.no-bypass a[href^="/prox"],
+html.no-bypass a[href^="/panic"],
+html.no-bypass a[href^="/tabs"],
+html.no-bypass a[href^="/games"],
+html.no-bypass a[href^="/game-portal"],
+html.no-bypass a[href^="/portal"],
+html.no-bypass a[href^="/msn-games"],
+html.no-bypass a[href^="/casino"],
+html.no-bypass .feature-games,
+html.no-bypass #abToggleBar { display: none !important; }
