@@ -11,7 +11,7 @@ Self-hosted web platform and student community written in **Rust**. One Axum/Tok
 ## Architecture & Features
 
 - **Multi-Tenant Domain Routing:** One server serves distinct front doors — `mitch.pro` / `mitchdog.com`, and `rjuhsd.school` (a school bell-schedule hub, plus configurable mirror domains) — with shared database state and per-domain isolation.
-- **Matrix Chat & Voice/Video:** Self-hosted, non-federated [Conduit](https://gitlab.com/famedly/conduit) Matrix homeserver paired with a [Cinny](https://github.com/cinnyapp/cinny) web client, client-side E2EE key backup/recovery (`docs/matrix-e2ee.md`), and a [LiveKit](https://livekit.io) SFU for Matrix voice and video calls.
+- **Matrix Chat & Voice/Video:** Self-hosted, non-federated [Conduit](https://gitlab.com/famedly/conduit) Matrix homeserver paired with a [Cinny](https://github.com/cinnyapp/cinny) web client and the site's own client at `/chat/` (`docs/chat-client.md`, in progress), client-side E2EE key backup/recovery (`docs/matrix-e2ee.md`), and a [LiveKit](https://livekit.io) SFU for Matrix voice and video calls.
 - **Authentication & Access Control:** Argon2id password hashing, HttpOnly `mitch_session` cookies (stored as SHA-256 hashes in SQLite), WebAuthn passkeys, TOTP 2FA, magic-link login, same-origin CSRF enforcement (`Origin`/`Referer` + `X-Mitch-Requested-With: 1`), and an Argon2id admin passphrase gate on `/api/admin/*`.
 - **Cloud Computers (Proxmox):** Proxmox VM and LXC provisioning and lifecycle management with an in-browser [noVNC](https://novnc.com) graphical console proxied over `/api/vm/desktop/ws`, single-use console handles, and owner-consented admin access (`docs/computer-portal.md`, `docs/vm-access.md`).
 - **Real-Time WebSockets & Arcade:** Authenticated `/ws` broadcast sockets for ephemeral in-memory presence, live notifications, pixel canvas, multiplayer games (chess, battleship, jeopardy), and a browser game portal with encrypted cloud save sync.
@@ -131,6 +131,7 @@ See [`tests/README.md`](tests/README.md) for details on the Rust integration tes
 
 - **[Conduit](https://gitlab.com/famedly/conduit)** — Matrix homeserver powering chat (Apache-2.0).
 - **[Cinny](https://github.com/cinnyapp/cinny)** — Matrix web client in `webserver/matrix/` (AGPL-3.0; see [`webserver/matrix/LICENSE`](webserver/matrix/LICENSE)).
+- **[matrix-sdk-crypto-wasm](https://github.com/matrix-org/matrix-sdk-crypto-wasm)** — Matrix end-to-end encryption (Rust, compiled to WebAssembly) used by `/chat/`, vendored in `webserver/chat/vendor/` by `tools/vendor-matrix-crypto.sh` (Apache-2.0; license file alongside).
 - **[LiveKit](https://livekit.io)** — WebRTC SFU for Matrix voice and video calls (Apache-2.0).
 - **[noVNC](https://novnc.com)** — In-browser VNC client in `webserver/novnc/` (MPL-2.0).
 - **[Litestream](https://litestream.io)** — Streaming SQLite replication sidecar in `sql-sync/` (Apache-2.0).

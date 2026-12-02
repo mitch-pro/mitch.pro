@@ -142,6 +142,14 @@ The bundle's discovery provider (`c_e`) now falls back to the LiveKit focus at
 feature or a managed-device extension rearranges nodes React rendered. It only
 skips the call when the node is no longer where React expects it.
 
+## The `/chat/` client
+
+The site's own client (`docs/chat-client.md`) implements the same backup and
+transfer scheme in `webserver/chat/js/backup.js` and interoperates with this
+script in both directions. Its transfers also carry the self-signing and
+user-signing keys (`cross_signing` in the first `transfer_keys` chunk); this
+script ignores that field.
+
 ## Related behavior
 
 - `index.html` calls `/api/matrix/devices/prune-stale` with `maxAgeDays: 30`

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Chat — mitch.pro</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/cosmetics.css?v=1">
+  <link rel="stylesheet" href="/chat/chat.css">
+  <link rel="modulepreload" href="/chat/vendor/matrix-sdk-crypto-wasm-19.0.1/index.js">
+  <script src="/app-shell.js" defer></script>
+  <script type="module" src="/chat/js/app.js"></script>
+</head>
+<body class="app-shell chat-page">
+  <div class="chat-status" id="chat-status" role="status"><p>Loading…</p></div>
+  <main class="chat-app" id="chat" hidden></main>
+  <noscript><p class="chat-status">Chat needs JavaScript.</p></noscript>
+</body>
+</html>
