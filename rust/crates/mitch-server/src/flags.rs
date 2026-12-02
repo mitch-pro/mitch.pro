@@ -8,20 +8,11 @@
 //!
 //! Accepted truthy values: `1`, `true`, `yes`, `on` (case-insensitive).
 
-fn flag(name: &str) -> bool {
-    matches!(
-        std::env::var(name)
-            .unwrap_or_default()
-            .trim()
-            .to_lowercase()
-            .as_str(),
-        "1" | "true" | "yes" | "on"
-    )
-}
+use mitch_lib::site_flags::flag;
 
 /// `NO_SCHOOL_BRANDING`: hide Woodcreek/RJUHSD branding off the school host.
 pub fn no_school_branding() -> bool {
-    flag("NO_SCHOOL_BRANDING")
+    mitch_lib::site_flags::no_school_branding()
 }
 
 /// `NO_BYPASS`: filter-bypass and hiding tools, plus games, are off everywhere.

@@ -9,6 +9,12 @@ Environment variables that switch whole features off. Truthy values: `1`, `true`
 | `DISABLE_VMS` | Turns virtual machines off for everyone. |
 | `NO_BYPASS` | Removes filter-bypass and hiding tools and games on every host: stealth launcher (`/ab`, the homepage Private window toggle), proxy (`/prox`), `/panic`, `/tabs`, `/games`, `/game-portal`, `/portal`, `/msn-games`, `/ttygames`, `/report-game`, `/casino`, and the matching `/api/games`, `/api/portal`, `/api/casino`, `/api/chess-vs`, `/api/battleship`, `/api/jeopardy`, `/api/madlibs`. Implies `DISABLE_VMS`. |
 
+`NO_SCHOOL_BRANDING` also removes the school support address from outgoing emails and
+rejects sign-ups with district addresses (`rjuhsd.us` and subdomains such as
+`student.rjuhsd.us`) at `/api/signup`. The sign-up page shows the response's `messageHtml`
+(a fixed string with `<b>school accounts</b>`). Existing accounts are not touched, and
+the check is only in `/api/signup`; verifying a pending code needs a signup that already passed.
+
 ## How they work
 
 - **Server (`handler.rs`)**: paths of a disabled feature return 404, as if they did not

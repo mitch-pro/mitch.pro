@@ -360,6 +360,19 @@ async fn signup(state: &Arc<AppState>, headers: &HeaderMap, body_bytes: &[u8]) -
             json!({ "success": false, "message": "Valid email address required." }),
         );
     }
+    // NO_SCHOOL_BRANDING: no new accounts with district addresses. `messageHtml`
+    // is a fixed trusted string the sign-up page may render as HTML.
+    if mitch_lib::site_flags::no_school_branding() && mitch_lib::site_flags::is_school_email(&email)
+    {
+        return json_resp(
+            400,
+            json!({
+                "success": false,
+                "message": "Sorry, students are not allowed to sign up with school accounts.",
+                "messageHtml": "Sorry, students are not allowed to sign up with <b>school accounts</b>.",
+            }),
+        );
+    }
     let norm_email = auth::normalize_email(&email);
 
     let (pwd_valid, pwd_err) = is_secure_password(state, &password);
