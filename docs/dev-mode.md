@@ -19,10 +19,10 @@ override any of them (`MITCH_DEV=1 PORT=9000 cargo run -p mitch-server`):
 | Setting | Dev value | Why |
 | --- | --- | --- |
 | `MITCH_STATIC_LIVE` | `1` | edits show up on reload |
-| `GOD_MODE` | `1` | every visitor is signed in as the dev admin |
+| `DEV_TEST_ACCESS` | `1` | adds the one-click "Test Mitch.pro" login on `/enroll/`. Not automatic sign-in: add `GOD_MODE=1` for that |
 | `NODE_ENV` | `development` | |
 | `PORT` | `8080` | the documented local port |
-| `LISTEN_HOST` | `127.0.0.1` | the server (default: all interfaces) listens on loopback only, so God mode isn't reachable from the network. Set `LISTEN_HOST=0.0.0.0` to test from a phone, knowing what that exposes |
+| `LISTEN_HOST` | `127.0.0.1` | the server (default: all interfaces) listens on loopback only, so the dev login isn't reachable from the network. Set `LISTEN_HOST=0.0.0.0` to test from a phone, knowing what that exposes |
 | `SESSION_COOKIE_SECURE` | `0` | cookies work over plain http |
 | `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY` | empty | no captcha |
 | `MOVIES_EGRESS_INTERFACE` | `direct` | Movies traffic uses the system's default route instead of the production VPN interface (`eth1`) |

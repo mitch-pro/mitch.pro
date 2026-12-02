@@ -64,7 +64,7 @@ async fn main() {
     }
 
     dev_mode::announce();
-    if mitch_lib::auth::god_mode_enabled() && !dev_mode::enabled() {
+    if mitch_lib::auth::god_mode_enabled() {
         let bar = "=".repeat(60);
         tracing::warn!(
             "\n{bar}\n  GOD_MODE=1 is active — EVERY visitor, logged in or not,\n  is auto-logged-in as admin@mitch.pro with full\n  owner/admin/moderator privileges. LOCAL DEV ONLY.\n  Refuses to activate when NODE_ENV=production.\n{bar}"

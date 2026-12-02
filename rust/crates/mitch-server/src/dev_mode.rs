@@ -6,10 +6,10 @@
 //! | Setting | Dev value | Why |
 //! | --- | --- | --- |
 //! | `MITCH_STATIC_LIVE` | `1` | frontend files are read from disk on every request, so edits show up on reload (no startup snapshot) |
-//! | `GOD_MODE` | `1` | every visitor is signed in as the dev admin |
+//! | `DEV_TEST_ACCESS` | `1` | adds the one-click "Test Mitch.pro" login on `/enroll/` (no automatic sign-in; set `GOD_MODE=1` yourself for that) |
 //! | `NODE_ENV` | `development` | |
 //! | `PORT` | `8080` | the documented local port |
-//! | `LISTEN_HOST` | `127.0.0.1` | God mode must not be reachable from the network |
+//! | `LISTEN_HOST` | `127.0.0.1` | the dev login must not be reachable from the network |
 //! | `SESSION_COOKIE_SECURE` | `0` | cookies work over plain http |
 //! | `RECAPTCHA_SITE_KEY` / `_SECRET_KEY` | empty | no captcha |
 //! | `MOVIES_EGRESS_INTERFACE` | `direct` | outbound traffic uses the system's default route, not the production VPN interface |
@@ -43,7 +43,7 @@ fn flag(name: &str) -> bool {
 /// The dev defaults as `(name, value)`, in the order they are applied.
 pub const DEFAULTS: &[(&str, &str)] = &[
     ("MITCH_STATIC_LIVE", "1"),
-    ("GOD_MODE", "1"),
+    ("DEV_TEST_ACCESS", "1"),
     ("NODE_ENV", "development"),
     ("PORT", "8080"),
     ("LISTEN_HOST", "127.0.0.1"),
@@ -87,7 +87,7 @@ pub fn announce() {
     }
     let bar = "=".repeat(60);
     tracing::warn!(
-        "\n{bar}\n  MITCH_DEV=1: development mode.\n  - frontend read from disk on every request (no snapshot)\n  - GOD_MODE on: every visitor is the dev admin\n  - listening on {host}:{port} only, cookies not Secure, no captcha\n  - Movies and VMs use the system's default network\n  - email digest workers off\n  Never use on a server with real users. Refuses NODE_ENV=production.\n{bar}",
+        "\n{bar}\n  MITCH_DEV=1: development mode.\n  - frontend read from disk on every request (no snapshot)\n  - DEV_TEST_ACCESS on: one-click test login on /enroll/\n  - listening on {host}:{port} only, cookies not Secure, no captcha\n  - Movies and VMs use the system's default network\n  - email digest workers off\n  Never use on a server with real users. Refuses NODE_ENV=production.\n{bar}",
         host = std::env::var("LISTEN_HOST").unwrap_or_default(),
         port = std::env::var("PORT").unwrap_or_default(),
     );
@@ -105,7 +105,7 @@ mod tests {
             !todo.iter().any(|(n, _)| *n == "PORT"),
             "an explicit value wins"
         );
-        assert!(todo.contains(&("GOD_MODE", "1")));
+        assert!(todo.contains(&("DEV_TEST_ACCESS", "1")));
         assert!(todo.contains(&("LISTEN_HOST", "127.0.0.1")));
         assert!(todo.contains(&("MITCH_STATIC_LIVE", "1")));
     }
